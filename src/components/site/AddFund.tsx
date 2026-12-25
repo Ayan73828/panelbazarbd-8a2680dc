@@ -1,65 +1,43 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { uddoktapayCreateCharge } from "@/lib/uddoktapay.functions";
 
-const NORMAL_MIN = 50;
-const PRESETS = [50, 100, 500, 1000];
-
-export function AddFund({ initialAmount, autoStart, indianPaymentLink }: { initialAmount?: number | undefined; autoStart?: boolean | undefined; indianPaymentLink?: string | undefined } = {}) {
+export function AddFund({ initialAmount, indianPaymentLink }: { initialAmount?: number; autoStart?: boolean; indianPaymentLink?: string }) {
   const { profileLoading } = useAuth();
-  const minDeposit = NORMAL_MIN;
-  const fromProduct = !!initialAmount;
-  const requiredAmount = initialAmount ? Math.max(minDeposit, Math.ceil(initialAmount)) : undefined;
-  const [amount, setAmount] = useState(requiredAmount ? String(requiredAmount) : "");
-  const started = useRef(false);
+  const [method, setMethod] = useState<"bkash" | "nagad">("bkash");
+  const [amount, setAmount] = useState(initialAmount ? String(Math.max(50, Math.ceil(initialAmount))) : "");
+  const [trx, setTrx] = useState("");
   const [busy, setBusy] = useState(false);
-
-  const pay = async (value: number) => {
-    if (profileLoading) { toast.error("অ্যাকাউন্ট তথ্য লোড হচ্ছে, একটু অপেক্ষা করুন"); return; }
-    if (!(Number.isFinite(value) && value >= minDeposit)) {
-      toast.error(`কমপক্ষে ৳${minDeposit} ডিপোজিট করতে হবে`);
-      return;
-    }
+  const submit = async () => {
+    if (profileLoading || busy) return;
+    if (!Number.isFinite(Number(amount)) || Number(amount) < 50 || !/^[A-Z0-9]{6,32}$/.test(trx.trim().toUpperCase())) { toast.error("সঠিক পরিমাণ ও TRX ID দিন"); return; }
     setBusy(true);
     try {
-      const r = await uddoktapayCreateCharge({ data: { amount: value, origin: window.location.origin } });
-      window.location.href = r.payment_url;
-    } catch (e) {
-      setBusy(false);
-      toast.error(e instanceof Error ? e.message : "Could not start payment");
-    }
+      const { data: id, error } = await (supabase as any).rpc("submit_manual_deposit", { p_method: method, p_amount: Number(amount), p_trx: trx.trim() });
+      if (error) throw error;
+      setTrx(""); setAmount("");
+      toast.success("Deposit request submitted. Admin যাচাই করলে ব্যালেন্স যোগ হবে।");
+      const { data: session } = await supabase.auth.getSession();
+      if (session.session?.access_token) {
+        const res = await fetch("/api/manual-deposit-notify", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.session.access_token }, body: JSON.stringify({ id }) });
+        if (!res.ok) toast.error("Request জমা হয়েছে; Telegram notification ব্যর্থ। Admin Payments দেখুন।");
+      }
+    } catch (e) { toast.error(String((e as {message?: string}).message || "Deposit request failed")); }
+    finally { setBusy(false); }
   };
-
-  useEffect(() => {
-    if (!profileLoading && autoStart && initialAmount && !started.current) {
-      started.current = true;
-      void pay(Math.max(minDeposit, Math.ceil(initialAmount)));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoStart, initialAmount, minDeposit, profileLoading]);
-
-  const presets = PRESETS;
-
-  return (
-    <div className="panel w-full min-w-0 space-y-3 overflow-hidden p-4">
-      <h2 className="font-semibold">Add fund</h2>
-      <p className="text-sm text-muted-foreground">bKash / Nagad / Binance Pay দিয়ে পেমেন্ট করুন — ব্যালেন্স অটো যোগ হবে।</p>
-      {fromProduct ? (
-        <p className="rounded-lg bg-primary/10 p-3 text-sm text-primary">{`প্রোডাক্ট কিনতে ব্যালেন্স কম। সর্বনিম্ন ৳${minDeposit} বা প্রোডাক্টের মূল্য — যেটি বেশি, সেই পরিমাণ যোগ করতে হবে; ৳${requiredAmount} টাকার পেমেন্ট পেজ খুলছে…`}</p>
-      ) : (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {presets.map((v) => (
-            <Button key={v} variant="secondary" className="h-12 font-semibold" disabled={busy} onClick={() => pay(v)}>৳{v}</Button>
-          ))}
-        </div>
-      )}
-      {indianPaymentLink ? <Button asChild variant="outline" className="h-11 w-full rounded-full"><a href={indianPaymentLink} target="_blank" rel="noreferrer">Indian Payment / UPI</a></Button> : null}
-      <Input className="h-11" type="number" min={minDeposit} inputMode="numeric" placeholder={`অন্য পরিমাণ (সর্বনিম্ন ৳${minDeposit})`} value={amount} onChange={(e) => setAmount(e.target.value)} />
-      <p className="text-xs font-medium text-muted-foreground">সবার জন্য সর্বনিম্ন ডিপোজিট ৳৫০।</p>
-      <Button className="h-11 w-full" disabled={busy} onClick={() => pay(Number(amount))}>{busy ? "Starting…" : "Pay now"}</Button>
-    </div>
-  );
+  return <div className="panel w-full space-y-3 p-4">
+    <h2 className="font-semibold">Manual Add Fund</h2>
+    <div className="flex gap-2">{(["bkash","nagad"] as const).map(m => <Button key={m} variant={method === m ? "default" : "secondary"} onClick={() => setMethod(m)}>{m === "bkash" ? "bKash" : "Nagad"}</Button>)}</div>
+    <p className="text-sm">Send Money to {method === "bkash" ? "bKash" : "Nagad"}:</p>
+    <p className="text-xl font-bold">01956264913</p>
+    <p className="text-sm text-muted-foreground">পেমেন্টের পর amount ও TRX ID দিয়ে submit করুন। Admin যাচাই করে balance যোগ করবেন।</p>
+    <div className="flex flex-wrap gap-2">{[50,100,500,1000].map(v => <Button key={v} variant="secondary" onClick={() => setAmount(String(v))}>৳{v}</Button>)}</div>
+    <Input type="number" min={50} placeholder="Amount (BDT)" value={amount} onChange={e => setAmount(e.target.value)} />
+    <Input placeholder="Transaction ID" value={trx} onChange={e => setTrx(e.target.value.toUpperCase())} />
+    <Button className="w-full" disabled={busy} onClick={() => void submit()}>{busy ? "Submitting…" : "Submit payment"}</Button>
+    {indianPaymentLink && <Button asChild variant="outline"><a href={indianPaymentLink} target="_blank" rel="noreferrer">Indian Payment / UPI</a></Button>}
+  </div>;
 }
