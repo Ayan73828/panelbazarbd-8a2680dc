@@ -810,7 +810,17 @@ async function handleCallback(cq: any) {
   // Acknowledge the tap immediately; do not block UI work on Telegram API latency.
   void tg("answerCallbackQuery", { callback_query_id: cq.id }).catch(() => undefined);
   if (!chatId) return;
-  const [resolvedUser, configuredOwnerChat, maintenanceOn] = await Promise.all([
+  const manual = String(cq.data ?? "").match(/^(manualapprove|manualreject):([0-9a-f-]{36})$/i);
+  if (manual) {
+    const owner = await telegramOwnerChatId();
+    if (!owner || String(chatId) !== String(owner) || String(cq.from.id) !== String(owner)) return;
+    const db = await ticketDb();
+    const { data, error } = await db.rpc("review_manual_deposit_bot", { p_id: manual[2], p_approve: manual[1] === "manualapprove" });
+    if (error) { console.error("Manual deposit review failed", error); return send(chatId, "Review failed. Check website admin."); }
+    await tg("editMessageReplyMarkup", { chat_id: chatId, message_id: cq.message?.message_id, reply_markup: { inline_keyboard: [] } });
+    return send(chatId, data === "OK" ? "✅ Approved and balance credited." : data === "REJECTED" ? "❌ Rejected." : "Already reviewed.");
+  }
+
     linkedUser(cq.from.id),
     telegramOwnerChatId(),
     getTelegramMaintenanceMode(),
