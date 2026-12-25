@@ -661,6 +661,7 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/manual-deposit-notify'
       preLoaderRoute: typeof ApiManualDepositNotifyRouteImport
       parentRoute: typeof rootRouteImport
+    }
     '/api/public/telegram/webhook': {
       id: '/api/public/telegram/webhook'
       path: '/api/public/telegram/webhook'
