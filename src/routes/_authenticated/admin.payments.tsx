@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { toast } from "sonner";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AdminHeader, db, Loadable } from "@/components/admin/kit";
@@ -29,6 +30,18 @@ function AdminPayments() {
       return (p.data ?? []).map((x: { user_id: string }) => ({ ...x, user: users.get(x.user_id) })) as any[]; // eslint-disable-line @typescript-eslint/no-explicit-any
     },
   });
+  const [busy, setBusy] = useState("");
+  const review = async (id: string, approve: boolean) => {
+    if (!window.confirm(approve ? "Payment received? Approve and credit balance?" : "Reject this payment?")) return;
+    setBusy(id);
+    try {
+      const { data, error } = await db.rpc("review_manual_deposit", { p_id: id, p_approve: approve });
+      if (error) throw error;
+      toast.success(data === "OK" ? "Balance credited" : data === "REJECTED" ? "Rejected" : "Already reviewed");
+      await q.refetch();
+    } catch (e) { toast.error(String((e as { message?: string }).message || "Review failed")); }
+    finally { setBusy(""); }
+  };
   const s = search.toLowerCase();
   const list = (q.data ?? []).filter((p) => (status === "all" || p.status === status) && (!s || p.trx_id.toLowerCase().includes(s) || (p.user?.email ?? "").toLowerCase().includes(s) || (p.user?.username ?? "").toLowerCase().includes(s)));
   return (
@@ -46,6 +59,10 @@ function AdminPayments() {
                 <div className="flex items-center justify-between gap-2"><span className="font-bold">{money(p.amount, settings.currency_symbol)}</span><StatusBadge status={p.status} /></div>
                 <p className="text-xs text-muted-foreground">{p.user?.name || p.user?.username || "Unknown"} ({p.user?.email ?? "—"})</p>
                 <p className="text-xs text-muted-foreground">{p.method === "bkash" ? "bKash" : "Nagad"} · <code>{p.trx_id}</code> · {formatDate(p.created_at)}</p>
+                {p.status === "pending" && ["bkash","nagad"].includes(p.method) && <div className="mt-2 flex gap-2">
+                  <Button disabled={!!busy} onClick={() => void review(p.id,true)}>Approve</Button>
+                  <Button variant="destructive" disabled={!!busy} onClick={() => void review(p.id,false)}>Reject</Button>
+                </div>}
               </div>
             ))}
           </div>
