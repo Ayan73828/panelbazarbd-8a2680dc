@@ -13,7 +13,7 @@ async function telegramSetting(key: string): Promise<string> {
   telegramSettingsCache.set(key, { value, expiresAt: Date.now() + TELEGRAM_SETTINGS_TTL_MS });
   return value;
 }
-async function telegramOwnerChatId(): Promise<string> {
+export async function telegramOwnerChatId(): Promise<string> {
   const envValue = process.env["TELEGRAM_OWNER_CHAT_ID"] ||
     process.env["TELEGRAM_SUPPORT_TELEGRAM_CHAT_ID"] ||
     process.env["TELEGRAM_SUPPORT_CHAT_ID"] ||
@@ -814,7 +814,7 @@ async function handleCallback(cq: any) {
   if (manual) {
     const owner = await telegramOwnerChatId();
     if (!owner || String(chatId) !== String(owner) || String(cq.from.id) !== String(owner)) return;
-    const db = await ticketDb();
+    const db = await admin();
     const { data, error } = await db.rpc("review_manual_deposit_bot", { p_id: manual[2], p_approve: manual[1] === "manualapprove" });
     if (error) { console.error("Manual deposit review failed", error); return send(chatId, "Review failed. Check website admin."); }
     await tg("editMessageReplyMarkup", { chat_id: chatId, message_id: cq.message?.message_id, reply_markup: { inline_keyboard: [] } });
