@@ -820,7 +820,7 @@ async function handleCallback(cq: any) {
     await tg("editMessageReplyMarkup", { chat_id: chatId, message_id: cq.message?.message_id, reply_markup: { inline_keyboard: [] } });
     return send(chatId, data === "OK" ? "✅ Approved and balance credited." : data === "REJECTED" ? "❌ Rejected." : "Already reviewed.");
   }
-
+  const [resolvedUser, configuredOwnerChat, maintenanceOn] = await Promise.all([
     linkedUser(cq.from.id),
     telegramOwnerChatId(),
     getTelegramMaintenanceMode(),
