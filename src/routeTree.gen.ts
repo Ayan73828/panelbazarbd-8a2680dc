@@ -40,6 +40,7 @@ import { Route as AuthenticatedDashboardPurchasesRouteImport } from './routes/_a
 import { Route as AuthenticatedDashboardSupportRouteImport } from './routes/_authenticated/dashboard.support'
 import { Route as AuthenticatedDashboardWalletRouteImport } from './routes/_authenticated/dashboard.wallet'
 import { Route as AuthenticatedDashboardResellerRouteImport } from './routes/_authenticated/dashboard.reseller'
+import { Route as ApiManualDepositNotifyRouteImport } from './routes/api/manual-deposit-notify'
 import { Route as ApiPublicTelegramWebhookRouteImport } from './routes/api/public/telegram/webhook'
 import { Route as ApiPublicUddoktapayWebhookRouteImport } from './routes/api/public/uddoktapay/webhook'
 
@@ -209,6 +210,12 @@ const AuthenticatedDashboardResellerRoute =
     path: '/reseller',
     getParentRoute: () => AuthenticatedDashboardRoute,
   } as any)
+const ApiManualDepositNotifyRoute =
+  ApiManualDepositNotifyRouteImport.update({
+    id: '/api/manual-deposit-notify',
+    path: '/api/manual-deposit-notify',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicTelegramWebhookRoute =
   ApiPublicTelegramWebhookRouteImport.update({
     id: '/api/public/telegram/webhook',
@@ -252,6 +259,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/reseller': typeof AuthenticatedDashboardResellerRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
+  '/api/manual-deposit-notify': typeof ApiManualDepositNotifyRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
   '/api/public/uddoktapay/webhook': typeof ApiPublicUddoktapayWebhookRoute
 }
@@ -283,6 +291,7 @@ export interface FileRoutesByTo {
   '/dashboard/reseller': typeof AuthenticatedDashboardResellerRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
+  '/api/manual-deposit-notify': typeof ApiManualDepositNotifyRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
   '/api/public/uddoktapay/webhook': typeof ApiPublicUddoktapayWebhookRoute
 }
@@ -318,6 +327,7 @@ export interface FileRoutesById {
   '/_authenticated/dashboard/reseller': typeof AuthenticatedDashboardResellerRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
+  '/api/manual-deposit-notify': typeof ApiManualDepositNotifyRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
   '/api/public/uddoktapay/webhook': typeof ApiPublicUddoktapayWebhookRoute
 }
@@ -428,6 +438,7 @@ export interface RootRouteChildren {
   PaymentSuccessRoute: typeof PaymentSuccessRoute
   ProductsSlugRoute: typeof ProductsSlugRoute
   ProductsIndexRoute: typeof ProductsIndexRoute
+  ApiManualDepositNotifyRoute: typeof ApiManualDepositNotifyRoute
   ApiPublicTelegramWebhookRoute: typeof ApiPublicTelegramWebhookRoute
   ApiPublicUddoktapayWebhookRoute: typeof ApiPublicUddoktapayWebhookRoute
 }
@@ -644,6 +655,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDashboardWalletRouteImport
       parentRoute: typeof AuthenticatedDashboardRoute
     }
+    '/api/manual-deposit-notify': {
+      id: '/api/manual-deposit-notify'
+      path: '/api/manual-deposit-notify'
+      fullPath: '/api/manual-deposit-notify'
+      preLoaderRoute: typeof ApiManualDepositNotifyRouteImport
+      parentRoute: typeof rootRouteImport
     '/api/public/telegram/webhook': {
       id: '/api/public/telegram/webhook'
       path: '/api/public/telegram/webhook'
@@ -746,6 +763,7 @@ const rootRouteChildren: RootRouteChildren = {
   PaymentSuccessRoute: PaymentSuccessRoute,
   ProductsSlugRoute: ProductsSlugRoute,
   ProductsIndexRoute: ProductsIndexRoute,
+  ApiManualDepositNotifyRoute: ApiManualDepositNotifyRoute,
   ApiPublicTelegramWebhookRoute: ApiPublicTelegramWebhookRoute,
   ApiPublicUddoktapayWebhookRoute: ApiPublicUddoktapayWebhookRoute,
 }
