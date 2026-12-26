@@ -84,6 +84,12 @@ const mediaUrls = (...values: unknown[]): string[] => {
   for (const value of values) visit(value);
   return [...new Set(found)];
 };
+const isLikelyVideoUrl = (value: string) => {
+  try {
+    const url = new URL(value);
+    return /(^|\\.)youtube\\.com$/i.test(url.hostname) || /(^|\\.)youtu\\.be$/i.test(url.hostname) || /\\.(mp4|webm|ogg|m3u8)$/i.test(url.pathname);
+  } catch { return false; }
+};
 const INR_TO_BDT = 1.345;
 const DURATION_MARKUPS: Array<[number, number]> = [[1, 0.65], [3, 0.28], [6, 0.30], [12, 0.22], [24, 0.47], [72, 0.15], [168, 0.13], [720, 0.45]];
 const durationHours = (value: string) => {
@@ -207,12 +213,13 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           supplierProduct.photos, supplierProduct.media?.images, supplierProduct.links?.images,
         );
         const image = imageUrls[0] ?? "";
-        const video = mediaUrls(
-          supplierProduct.video_link, supplierProduct.video_url, supplierProduct.demo_url, supplierProduct.video,
-          supplierProduct.youtube_url, supplierProduct.video_file, supplierProduct.videos,
-          supplierProduct.media?.videos, supplierProduct.links?.video_link, supplierProduct.links?.video,
-          supplierProduct.links?.demo,
-        )[0] ?? "";
+        const videoCandidates = mediaUrls(
+          supplierProduct.video_link, supplierProduct.video_url, supplierProduct.video, supplierProduct.youtube_url,
+          supplierProduct.video_file, supplierProduct.video_preview, supplierProduct.preview_video, supplierProduct.demo_video,
+          supplierProduct.videos, supplierProduct.media?.videos, supplierProduct.links?.video_link, supplierProduct.links?.video,
+        );
+        const video = videoCandidates.find((url) => !/(^|\\.)t\\.me$/i.test(new URL(url).hostname))
+          ?? mediaUrls(supplierProduct.demo_url).find(isLikelyVideoUrl) ?? "";
         const setup = str(supplierProduct.setup_video_link ?? supplierProduct.tutorial_url ?? supplierProduct.setup_link ?? supplierProduct.links?.setup_video_link ?? supplierProduct.links?.tutorial ?? supplierProduct.setup_video ?? supplierProduct.guide_url);
         const updateLink = str(supplierProduct.link ?? supplierProduct.website ?? supplierProduct.download_url ?? supplierProduct.links?.link ?? supplierProduct.links?.download);
         if (image) productsWithImages++;
@@ -233,7 +240,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         const productStock = numStock(supplierProduct);
         if (productStock !== null) productPatch.provider_stock = productStock;
         if (image) { productPatch.image_url = image; productPatch.images = imageUrls; }
-        if (video) productPatch.demo_url = video;
+        if (video || str(supplierProduct.demo_url)) productPatch.demo_url = video || null;
         if (setup) productPatch.setup_tutorial_url = setup;
         if (updateLink) productPatch.tutorial_url = updateLink;
         if (str(supplierProduct.description)) productPatch.full_description = str(supplierProduct.description);
@@ -318,7 +325,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
       }
       return Response.json({
         ok: true, supplierProducts: merged.size, addedProducts, updatedProducts, addedPackages, updatedPackages,
-        disabledProducts, disabledPackages, catalogueAuthoritative: authoritativeCatalogue, processedProducts, maintenance: maintenanceCount, retailPricesChanged: false,
+        disabledProducts, disabledPackages, catalogueAuthoritative: authoritativeCatalogue, processedProducts, maintenance: maintenanceCount, retailPricesChanged: supplierPriceRows > 0,
         supplierPriceRows, supplierPricesImported: supplierPriceRows > 0, mediaAndLinksImported: { images: productsWithImages, videos: productsWithVideos, setupLinks: productsWithSetupLinks, externalLinks: productsWithExternalLinks }, inrToBdtRate: INR_TO_BDT, pricingBasis: "supplier reseller INR only; user/pro prices ignored",
         supplierBalance: balanceResult.ok ? (balanceResult.value.balance ?? balanceResult.value.wallet_balance ?? balanceResult.value.data?.balance ?? balanceResult.value.data?.wallet_balance ?? balanceResult.value.account?.balance ?? null) : null,
         supplierAccountType: balanceResult.ok ? (balanceResult.value.account_type ?? balanceResult.value.data?.account_type ?? null) : null,
