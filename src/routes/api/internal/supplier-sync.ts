@@ -194,7 +194,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           name, provider_product_id: pid, provider_name: "adminpanels.to", provider_auto_api: true,
           provider_status: state, is_active: true,
         };
-        if (productRetailPrice !== null) productPatch.price = productRetailPrice;
+        productPatch.price = productRetailPrice ?? 0;
         const productStock = numStock(supplierProduct);
         if (productStock !== null) productPatch.provider_stock = productStock;
         if (categoryId) productPatch.category_id = categoryId;
@@ -242,12 +242,10 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           const supplierResellerPrice = priceValue(variant, ["reseller_price", "resellerPrice", "price_reseller", "reseller", "R", "r", "reseller_price_inr", "reseller_rate", "reseller_amount", "resellerRate", "resellerAmount"]);
           patch.supplier_user_price = null;
           patch.supplier_pro_price = null;
-          if (supplierResellerPrice !== null) {
-            patch.supplier_reseller_price = supplierResellerPrice;
-            patch.price = retailPriceFromReseller(supplierResellerPrice, pid, duration);
-            patch.pro_reseller_price = null;
-            supplierPriceRows++;
-          }
+          patch.pro_reseller_price = null;
+          patch.supplier_reseller_price = supplierResellerPrice;
+          patch.price = supplierResellerPrice === null ? 0 : retailPriceFromReseller(supplierResellerPrice, pid, duration);
+          if (supplierResellerPrice !== null) supplierPriceRows++;
           if (stock !== null) patch.provider_stock = stock;
           patch.is_active = true;
           if (existing) {
