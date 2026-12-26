@@ -56,7 +56,12 @@ function ProductsPage() {
       .filter((p) => !q || [p.name, p.short_description, p.full_description]
         .filter(Boolean)
         .some((t) => String(t).toLowerCase().includes(q)))
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+      .sort((a, b) => {
+        // Pin Best products first regardless of their names, then Featured, then A–Z.
+        const priority = (p: typeof a) => p.is_best_seller ? 2 : p.is_featured ? 1 : 0;
+        return priority(b) - priority(a)
+          || a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+      });
   }, [products.data, search.q]);
 
   useEffect(() => {
