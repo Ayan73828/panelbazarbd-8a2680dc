@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Search, SearchX } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SiteLayout, PageHeader } from "@/components/site/SiteLayout";
@@ -58,6 +58,30 @@ function ProductsPage() {
         .some((t) => String(t).toLowerCase().includes(q)))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
   }, [products.data, search.q]);
+
+  useEffect(() => {
+    if (!products.isSuccess) return;
+    let savedPosition: string | null = null;
+    try {
+      savedPosition = sessionStorage.getItem("panelbazarbd_products_scroll_y");
+    } catch {
+      return;
+    }
+    if (savedPosition === null) return;
+    const y = Number(savedPosition);
+    if (!Number.isFinite(y) || y < 0) {
+      sessionStorage.removeItem("panelbazarbd_products_scroll_y");
+      return;
+    }
+    // Wait until the product grid has rendered before restoring the previous position.
+    const frame = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: y, left: 0, behavior: "instant" });
+        sessionStorage.removeItem("panelbazarbd_products_scroll_y");
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [products.isSuccess, filtered.length]);
 
   return (
     <SiteLayout>
