@@ -135,12 +135,13 @@ async function getResetDeviceProviders(): Promise<ResetDeviceProvider[]> {
       if (entries.length) { list = entries.map(([id, name]) => ({ id, name })); break; }
     }
   }
-  return [...new Map(list.map((item) => {
+  const unique = new Map<number, ResetDeviceProvider>();
+  for (const item of list) {
     const id = Number(item.provider_id ?? item.id ?? item.product_id);
     const name = String(item.name ?? item.hack ?? item.hack_name ?? item.provider_name ?? item.product_name ?? item.provider ?? "").trim();
-    return [id, { id, name }];
-  }).filter(([id, item]) => Number.isInteger(id) && Number(id) > 0 && item.name) as Array<[number, ResetDeviceProvider]>]
-    .values()].sort((a, b) => a.name.localeCompare(b.name));
+    if (Number.isInteger(id) && id > 0 && name) unique.set(id, { id, name });
+  }
+  return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 async function setState(chatId: number, state: string, data: Record<string, unknown> = {}, knownCurrent?: { state: string; data: any }) {
