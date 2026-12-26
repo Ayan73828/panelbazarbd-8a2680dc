@@ -163,6 +163,8 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           name, provider_product_id: pid, provider_name: "adminpanels.to", provider_auto_api: true,
           provider_status: state, is_active: true,
         };
+        const productStock = numStock(supplierProduct);
+        if (productStock !== null) productPatch.provider_stock = productStock;
         if (categoryId) productPatch.category_id = categoryId;
         if (image) productPatch.image_url = image;
         if (video) productPatch.demo_url = video;
