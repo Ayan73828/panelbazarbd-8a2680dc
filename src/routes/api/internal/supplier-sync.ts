@@ -149,10 +149,15 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         processedProducts++;
         const variants = variantsOf(supplierProduct);
         const state = stateOf(supplierProduct);
-        if (state === "maintenance") maintenanceCount++;
+        const effectiveProductState = state !== "unknown" ? state
+          : variants.length && variants.every((v) => stateOf(v) === "maintenance") ? "maintenance"
+          : variants.length && variants.every((v) => stateOf(v) === "out_of_stock") ? "out_of_stock"
+          : state;
+        if (effectiveProductState === "maintenance") maintenanceCount++;
         // Supplier PID is the stable identity. Match it before the display name so a renamed or
         // previously mis-mapped product cannot steal another panel's packages.
-        const productMatch = existingProducts.find((p) => str(p.provider_product_id) === pid)
+        const productMatch = existingProducts.filter((p) => str(p.provider_product_id) === pid)
+          .sort((a, b) => Number(!!b.is_active) - Number(!!a.is_active) || Number(!!b.provider_auto_api) - Number(!!a.provider_auto_api))[0]
           ?? existingProducts.filter((p) => normalizeName(p.name) === normalizeName(name) && (!str(p.provider_product_id) || str(p.provider_product_id) === pid))
             .sort((a, b) => Number(!!b.is_active) - Number(!!a.is_active))[0];
         const image = str(supplierProduct.image ?? supplierProduct.image_url ?? supplierProduct.image_link ?? supplierProduct.thumbnail ?? supplierProduct.img ?? supplierProduct.photo);
@@ -165,7 +170,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         if (updateLink) productsWithExternalLinks++;
         const productPatch: Row = {
           name, provider_product_id: pid, provider_name: "adminpanels.to", provider_auto_api: true,
-          provider_status: state, is_active: true, category_id: null,
+          provider_status: effectiveProductState, is_active: true, category_id: null,
         };
         // Catalogue reconciliation must not overwrite an existing website retail price.
         if (!productMatch) productPatch.price = 0;
@@ -234,11 +239,14 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
       }
       const authoritativeCatalogue = merged.size === 63 && livePids.size === 63 && processedProducts === 63;
       if (authoritativeCatalogue) {
-        for (const old of existingProducts.filter((p) => p.provider_auto_api === true && ["adminpanels.to", "banti bhaiya"].includes(str(p.provider_name).toLowerCase()) && p.is_active && !matchedProductIds.has(String(p.id)))) {
+        const supplierManagedProductIds = new Set(existingProducts
+          .filter((p) => ["adminpanels.to", "banti bhaiya"].includes(str(p.provider_name).toLowerCase()) || !!str(p.provider_product_id))
+          .map((p) => String(p.id)));
+        for (const old of existingProducts.filter((p) => supplierManagedProductIds.has(String(p.id)) && p.is_active && !matchedProductIds.has(String(p.id)))) {
           await db(url, serviceKey, "products?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ is_active: false, provider_status: "unavailable" }) });
           disabledProducts++;
         }
-        for (const old of existingPackages.filter((p) => p.is_active && !matchedPackageIds.has(String(p.id)) && (!matchedProductIds.has(String(p.product_id)) || productIdsWithVariants.has(String(p.product_id))))) {
+        for (const old of existingPackages.filter((p) => supplierManagedProductIds.has(String(p.product_id)) && p.is_active && !matchedPackageIds.has(String(p.id)) && (!matchedProductIds.has(String(p.product_id)) || productIdsWithVariants.has(String(p.product_id))))) {
           await db(url, serviceKey, "product_packages?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ is_active: false, provider_status: "unavailable" }) });
           disabledPackages++;
         }
