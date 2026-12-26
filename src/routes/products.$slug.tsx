@@ -126,7 +126,8 @@ function ProductDetail() {
   const [mainImageFailed, setMainImageFailed] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
   const rawVideoUrl = typeof p?.demo_url === "string" ? p.demo_url : "";
-  const videoSrc = productVideoSrc(rawVideoUrl);\n  const videoEmbedSrc = productVideoEmbedSrc(rawVideoUrl);
+  const videoSrc = productVideoSrc(rawVideoUrl);
+  const videoEmbedSrc = productVideoEmbedSrc(rawVideoUrl);
   useEffect(() => { setMainImageFailed(false); setVideoFailed(false); setActive(0); }, [p?.id, p?.image_url, p?.demo_url]);
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
