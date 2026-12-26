@@ -8,8 +8,8 @@ const normalizeDuration = (v: unknown) => str(v).toLowerCase()
   .replace(/\bdays?\b/g, "day").replace(/\bhours?\b/g, "hour")
   .replace(/\bminutes?\b/g, "minute").replace(/\bmonths?\b/g, "month")
   .replace(/\byears?\b/g, "year").replace(/[^a-z0-9]+/g, "");
-const pidOf = (r: Row) => str(r.product_id ?? r.pid ?? r.provider_product_id ?? r.id);
-const durationOf = (r: Row) => str(r.duration ?? r.validity ?? r.name ?? r.package_name ?? r.label);
+const pidOf = (r: Row) => str(r.product_id ?? r.productId ?? r.pid ?? r.provider_product_id ?? r.id);
+const durationOf = (r: Row) => str(r.duration ?? r.duration_name ?? r.durationName ?? r.validity ?? r.name ?? r.package_name ?? r.label);
 const variantsOf = (r: Row): Row[] => {
   const source = r.durations ?? r.packages ?? r.variations ?? r.validities;
   if (Array.isArray(source)) return source.filter((x): x is Row => !!x && typeof x === "object");
@@ -23,7 +23,7 @@ const rowsOf = (v: unknown, depth = 0): Row[] => {
   if (Array.isArray(v)) return v.filter((x): x is Row => !!x && typeof x === "object" && !Array.isArray(x));
   if (typeof v !== "object") return [];
   const o = v as Row;
-  for (const k of ["products", "data", "result", "items", "catalog", "catalogue", "price_list"]) {
+  for (const k of ["products", "product_list", "productList", "all_products", "allProducts", "data", "result", "items", "catalog", "catalogue", "price_list"]) {
     if (Array.isArray(o[k])) return rowsOf(o[k], depth + 1);
     if (o[k] && typeof o[k] === "object") { const nested = rowsOf(o[k], depth + 1); if (nested.length) return nested; }
   }
@@ -135,13 +135,14 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
       const existingProducts = products as Row[];
       const existingPackages = packages as Row[];
       const livePids = new Set(merged.keys());
-      let addedProducts = 0, updatedProducts = 0, addedPackages = 0, updatedPackages = 0, disabledProducts = 0, disabledPackages = 0, maintenanceCount = 0, supplierPriceRows = 0;
+      let addedProducts = 0, updatedProducts = 0, addedPackages = 0, updatedPackages = 0, disabledProducts = 0, disabledPackages = 0, maintenanceCount = 0, supplierPriceRows = 0, processedProducts = 0;
       const matchedProductIds = new Set<string>();
       const matchedPackageIds = new Set<string>();
       const productIdsWithVariants = new Set<string>();
       for (const [pid, supplierProduct] of merged) {
-        const name = str(supplierProduct.name ?? supplierProduct.product_name);
+        const name = str(supplierProduct.name ?? supplierProduct.product_name ?? supplierProduct.productName ?? supplierProduct.title);
         if (!name) continue;
+        processedProducts++;
         const variants = variantsOf(supplierProduct);
         const state = stateOf(supplierProduct);
         if (state === "maintenance") maintenanceCount++;
@@ -211,7 +212,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           }
         }
       }
-      const authoritativeCatalogue = merged.size === 55 && livePids.size === 55;
+      const authoritativeCatalogue = merged.size === 55 && livePids.size === 55 && processedProducts === 55;
       if (authoritativeCatalogue) {
         for (const old of existingProducts.filter((p) => p.is_active && !matchedProductIds.has(String(p.id)))) {
           await db(url, serviceKey, "products?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ is_active: false, provider_status: "unavailable" }) });
@@ -233,7 +234,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
       }
       return Response.json({
         ok: true, supplierProducts: merged.size, addedProducts, updatedProducts, addedPackages, updatedPackages,
-        disabledProducts, disabledPackages, catalogueAuthoritative: authoritativeCatalogue, maintenance: maintenanceCount, retailPricesChanged: false,
+        disabledProducts, disabledPackages, catalogueAuthoritative: authoritativeCatalogue, processedProducts, maintenance: maintenanceCount, retailPricesChanged: false,
         supplierPriceRows, supplierPricesImported: supplierPriceRows > 0, mediaAndLinksImported: true,
         supplierBalance: balanceResult.ok ? (balanceResult.value.balance ?? balanceResult.value.data?.balance ?? null) : null,
         supplierAccountType: balanceResult.ok ? (balanceResult.value.account_type ?? balanceResult.value.data?.account_type ?? null) : null,
