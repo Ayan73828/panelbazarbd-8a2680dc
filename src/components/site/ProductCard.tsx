@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ExternalLink, ImageIcon, Star, ShoppingCart } from "lucide-react";
+import { ImageIcon, Star, ShoppingCart } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { money } from "@/lib/site";
@@ -75,10 +75,6 @@ export function ProductCard({
       </Link>
 
       <div className="flex flex-1 flex-col gap-2 p-3 sm:p-4">
-        <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground sm:text-xs">
-          <span className="truncate">{categoryName ?? "Uncategorized"}</span>
-        </div>
-
         <Link to="/products/$slug" params={{ slug: product.slug }} className="block">
           <h3 className="line-clamp-2 text-sm font-bold leading-snug tracking-tight transition-colors group-hover:text-primary sm:text-base">
             {product.name}
@@ -106,13 +102,6 @@ export function ProductCard({
               <ShoppingCart className="mr-1 h-3.5 w-3.5" /> Buy Now
             </Link>
           </Button>}
-          {product.demo_url && (
-            <Button asChild size="sm" variant="secondary" className="rounded-full">
-              <a href={product.demo_url} target="_blank" rel="noreferrer">
-                Demo <ExternalLink className="ml-1 h-3 w-3" />
-              </a>
-            </Button>
-          )}
         </div>
       </div>
     </article>
