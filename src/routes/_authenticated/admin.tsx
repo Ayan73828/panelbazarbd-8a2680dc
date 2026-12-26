@@ -1,7 +1,7 @@
 import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { CreditCard, FolderTree, KeyRound, Home, LayoutDashboard, LifeBuoy, LogOut, Megaphone, Package, ReceiptText, Settings, ShieldAlert, Users, UserRound, Wallet, Gift, TicketPercent } from "lucide-react";
+import { CreditCard, FolderTree, KeyRound, Home, LayoutDashboard, LifeBuoy, LogOut, Megaphone, Package, ReceiptText, Settings, ShieldAlert, Users, UserRound, Wallet, Gift, TicketPercent, UserCheck } from "lucide-react";
 import { Brand } from "@/components/site/Brand";
 import { EmptyState, RowSkeleton } from "@/components/site/States";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ const items = [
   { to: "/admin/categories", label: "Categories", icon: FolderTree, exact: false },
   { to: "/admin/orders", label: "Orders", icon: ReceiptText, exact: false },
   { to: "/admin/users", label: "Users", icon: Users, exact: false },
+  { to: "/admin/reset-key-users", label: "Reset Key Users", icon: UserCheck, exact: false },
   { to: "/admin/payments", label: "Payments", icon: CreditCard, exact: false },
   { to: "/admin/wallet", label: "Wallet", icon: Wallet, exact: false },
   { to: "/admin/redeem-codes", label: "Redeem Codes", icon: Gift, exact: false },
@@ -54,7 +55,7 @@ function AdminLayout() {
     return () => { active = false; };
   }, [user?.id]);
   const canEnterAdmin = isAdmin || adminPermissions.length > 0;
-  const visibleItems = isAdmin ? items : items.filter((item) => item.exact || adminPermissions.includes(({ "/admin/products": "products", "/admin/keys": "keys", "/admin/categories": "categories", "/admin/orders": "orders", "/admin/users": "users", "/admin/payments": "payments", "/admin/wallet": "wallet", "/admin/redeem-codes": "redeem_codes", "/admin/discount-coupons": "discount_coupons", "/admin/support": "support", "/admin/support-mail": "", "/admin-customer-agents": "customer_agents", "/admin/announcements": "announcements", "/admin/telegram-announcements": "telegram_broadcast", "/admin/homepage": "homepage", "/admin/settings": "settings" } as Record<string, string>)[item.to] ?? ""));
+  const visibleItems = isAdmin ? items.filter((item) => item.to !== "/admin/reset-key-users" || String(user?.email ?? "").toLowerCase() === "ishak777998@gmail.com") : items.filter((item) => item.exact || adminPermissions.includes(({ "/admin/products": "products", "/admin/keys": "keys", "/admin/categories": "categories", "/admin/orders": "orders", "/admin/users": "users", "/admin/payments": "payments", "/admin/wallet": "wallet", "/admin/redeem-codes": "redeem_codes", "/admin/discount-coupons": "discount_coupons", "/admin/support": "support", "/admin/support-mail": "", "/admin-customer-agents": "customer_agents", "/admin/announcements": "announcements", "/admin/telegram-announcements": "telegram_broadcast", "/admin/homepage": "homepage", "/admin/settings": "settings" } as Record<string, string>)[item.to] ?? ""));
   if (loading || profileLoading || !permissionsLoaded) return <div className="mx-auto max-w-5xl p-6"><RowSkeleton rows={6} /></div>;
   if (!canEnterAdmin)
     return (
