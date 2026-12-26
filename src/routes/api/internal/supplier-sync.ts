@@ -77,7 +77,7 @@ const retailPriceFromReseller = (resellerInr: number, pid: string, duration: str
   else if (cost <= 450) markupPercent = 45;
   else markupPercent = 40;
   const raw = cost * (1 + markupPercent / 100);
-  return Math.ceil(raw / 5) * 5;
+  return Math.round(raw / 5) * 5;
 };
 async function supplier(action: string, apiKey: string) {
   const body = new URLSearchParams({ api_key: apiKey, action });
