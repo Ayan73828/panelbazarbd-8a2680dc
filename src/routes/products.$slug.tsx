@@ -201,10 +201,10 @@ function ProductDetail() {
         <div className="grid items-start gap-5 sm:gap-7 lg:grid-cols-2 lg:gap-10">
           <div>
             <div className="panel group relative mx-auto aspect-[5/3] w-full max-w-[440px] overflow-hidden border-white/[0.08] bg-surface-2 shadow-glow">
-              {p.demo_url && !mainVideoFailed && /\.(mp4|webm|ogg)(\?|$)/i.test(p.demo_url) ? (
-                <video key={p.demo_url} src={p.demo_url} controls autoPlay muted loop playsInline preload="metadata" onError={() => setMainVideoFailed(true)} className="h-full w-full object-contain bg-black" />
-              ) : p.demo_url && !mainVideoFailed && productVideoEmbed(p.demo_url) ? (
-                <iframe src={productVideoEmbed(p.demo_url)!} title={p.name + " video"} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="h-full w-full" />
+              {directVideo && !mainVideoFailed ? (
+                <video key={demoUrl} src={proxiedVideoUrl} controls autoPlay muted loop playsInline preload="metadata" onError={() => setMainVideoFailed(true)} className="h-full w-full object-contain bg-black" />
+              ) : !isTelegramLink && demoUrl && !mainVideoFailed && productVideoEmbed(demoUrl) ? (
+                <iframe src={productVideoEmbed(demoUrl)!} title={p.name + " video"} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="h-full w-full" />
               ) : images[active] && !mainImageFailed ? (
                 <img referrerPolicy="no-referrer" src={images[active]} alt={p.name} fetchPriority="high" onError={() => setMainImageFailed(true)} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]" />
               ) : (
