@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { money } from "@/lib/site";
 import { useSettings } from "@/hooks/useSite";
+import { productImageSrc } from "@/lib/product-media";
 
 export type ProductRow = {
   id: string;
@@ -50,7 +51,7 @@ export function ProductCard({
       <Link to="/products/$slug" params={{ slug: product.slug }} className="block">
         <div className="relative aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-muted/70 via-surface-2 to-primary/10">
           {product.image_url && !imageFailed ? (
-            <img referrerPolicy="no-referrer" src={product.image_url} alt={product.name} loading="lazy" onError={() => setImageFailed(true)} className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.07]" />
+            <img referrerPolicy="no-referrer" src={productImageSrc(product.image_url)} alt={product.name} loading="lazy" onError={() => setImageFailed(true)} className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.07]" />
           ) : (
             <div className="flex h-full items-center justify-center text-muted-foreground"><ImageIcon className="h-8 w-8" /></div>
           )}
