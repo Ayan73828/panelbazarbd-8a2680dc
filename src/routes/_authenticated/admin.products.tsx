@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useSettings } from "@/hooks/useSite";
 import { money, PRODUCT_STATUSES, slugify, statusLabel } from "@/lib/site";
-import { adminRunSupplierSync } from "@/lib/admin.functions";
+import { adminRunSupplierSync, adminSyncTelegramCatalog } from "@/lib/admin.functions";
 
 export const Route = createFileRoute("/_authenticated/admin/products")({ component: AdminProducts });
 
@@ -33,7 +33,9 @@ function AdminProducts() {
   const [bulkImagesOpen, setBulkImagesOpen] = useState(false);
   const [search, setSearch] = useState("");
   const runSupplierSync = useServerFn(adminRunSupplierSync);
+  const syncTelegramCatalog = useServerFn(adminSyncTelegramCatalog);
   const [syncingSupplier, setSyncingSupplier] = useState(false);
+  const [syncingTelegram, setSyncingTelegram] = useState(false);
   const catName = (id: string) => cats.data?.find((c) => c.id === id)?.name ?? "—";
   const list = (q.data ?? []).filter((p) => p.name.toLowerCase().includes(search.toLowerCase()));
 
@@ -58,6 +60,19 @@ function AdminProducts() {
     }
   };
 
+  const syncTelegram = async () => {
+    if (syncingTelegram) return;
+    setSyncingTelegram(true);
+    try {
+      const result = await syncTelegramCatalog();
+      toast.success(`Telegram catalog refreshed: ${result.categories} categories, ${result.products} products, ${result.packages} packages. Next Shop Now will show the latest data.`);
+    } catch (error) {
+      toast.error(errMsg(error));
+    } finally {
+      setSyncingTelegram(false);
+    }
+  };
+
   const duplicate = (p: P) => {
     const { id: _id, created_at: _c, updated_at: _u, ...rest } = p;
     const suffix = Math.random().toString(36).slice(2, 6);
@@ -66,7 +81,7 @@ function AdminProducts() {
 
   return (
     <div>
-      <AdminHeader title="Products" description="Add, edit and organise everything you sell." action={<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={syncingSupplier} onClick={() => void syncSupplier()}><RefreshCw className={`mr-1 h-4 w-4 ${syncingSupplier ? "animate-spin" : ""}`} /> {syncingSupplier ? "Syncing…" : "Sync Supplier"}</Button><Button variant="outline" onClick={() => setBulkImagesOpen(true)}>Bulk Image Upload</Button><Button onClick={() => setEdit({ ...blank })}><Plus className="mr-1 h-4 w-4" /> Add product</Button></div>} />
+      <AdminHeader title="Products" description="Add, edit and organise everything you sell." action={<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={syncingTelegram} onClick={() => void syncTelegram()}><RefreshCw className={`mr-1 h-4 w-4 ${syncingTelegram ? "animate-spin" : ""}`} /> {syncingTelegram ? "Syncing Telegram…" : "Sync to Telegram"}</Button><Button variant="outline" disabled={syncingSupplier} onClick={() => void syncSupplier()}><RefreshCw className={`mr-1 h-4 w-4 ${syncingSupplier ? "animate-spin" : ""}`} /> {syncingSupplier ? "Syncing…" : "Sync Supplier"}</Button><Button variant="outline" onClick={() => setBulkImagesOpen(true)}>Bulk Image Upload</Button><Button onClick={() => setEdit({ ...blank })}><Plus className="mr-1 h-4 w-4" /> Add product</Button></div>} />
       <Input placeholder="Search products…" className="mb-4 max-w-sm" value={search} onChange={(e) => setSearch(e.target.value)} />
       <Loadable q={q}>
         {list.length === 0 ? <EmptyState title="No products" description="Add your first product to start selling." /> : (
