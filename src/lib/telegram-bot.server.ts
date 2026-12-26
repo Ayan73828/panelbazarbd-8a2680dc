@@ -55,6 +55,7 @@ const MENU = {
     [premiumButton({ text: "💳 Add Balance", callback_data: "menu:fund" }, "primary"), premiumButton({ text: "🎟️ Redeem Code", callback_data: "menu:redeem" }, "primary")],
     [premiumButton({ text: "🤝 Referral", callback_data: "menu:referral" }, "primary")],
     [premiumButton({ text: "🏪 Reseller Dashboard", callback_data: "menu:reseller" }, "success")],
+    [premiumButton({ text: "📱 Reset Devices", callback_data: "resetdevices:open" }, "primary")],
     [premiumButton({ text: "💬 Support", callback_data: "menu:support" }, "primary")],
     [premiumButton({ text: "🔗 Linked Website Account", callback_data: "menu:link_account" }, "primary")],
   ],
@@ -120,6 +121,14 @@ async function supplierResetDevices(action: "reset_providers" | "check_key" | "r
   if (!response.ok || !result) throw new Error("Supplier API request failed");
   return result as Record<string, any>;
 }
+async function hasResetDevicesPremium(chatId: number, ownerChatId?: number | null) {
+  if (ownerChatId && String(chatId) === String(ownerChatId)) return true;
+  const db = await admin();
+  const { data, error } = await db.from("reset_key_users").select("expires_at").eq("telegram_chat_id", chatId).maybeSingle();
+  if (error) throw new Error("Could not verify Reset Devices Premium access");
+  return !!data && (!data.expires_at || new Date(data.expires_at).getTime() > Date.now());
+}
+
 async function getResetDeviceProviders(): Promise<ResetDeviceProvider[]> {
   const response = await supplierResetDevices("reset_providers");
   const root = response as Record<string, any>;
@@ -355,7 +364,7 @@ async function handleUpdateInternal(u: any) {
         [{ text: maintenanceOn ? "🟢 Turn Maintenance OFF" : "🛠️ Turn Maintenance ON", callback_data: maintenanceOn ? "adminmaintenance:off" : "adminmaintenance:on" }],
         [{ text: "🎟️ Create Redeem Code", callback_data: "adminredeem:create" }],
         [{ text: "🏷️ Create Discount Coupon", callback_data: "admincoupon:create" }],
-        [{ text: "📱 Reset Devices", callback_data: "adminresetdevices:open" }],
+        [{ text: "📱 Reset Devices", callback_data: "resetdevices:open" }],
       ],
     });
   }
@@ -364,23 +373,24 @@ async function handleUpdateInternal(u: any) {
   }
 
 
-  if (st.state === "admin_reset_devices_key" && text) {
-    if (String(chatId) !== String(ownerChatForAdmin) || !ownerChatForAdmin) {
+  if ((st.state === "reset_devices_key" || st.state === "admin_reset_devices_key") && text) {
+    const allowed = await hasResetDevicesPremium(chatId, ownerChatForAdmin);
+    if (!allowed) {
       await setState(chatId, "");
-      return send(chatId, "অনুমতি নেই।");
+      return send(chatId, "🔒 Reset Devices Premium access নেই বা মেয়াদ শেষ। Main Menu থেকে Request for Reset Premium Access চাপুন।");
     }
     if (text === "/cancel") {
       await setState(chatId, "");
-      return send(chatId, "Reset Devices বাতিল হয়েছে। আবার /jan খুলুন।");
+      return send(chatId, "Reset Devices বাতিল হয়েছে।", MENU);
     }
     if (text.length > 500) return send(chatId, "Customer key সর্বোচ্চ 500 অক্ষরের হতে পারবে।");
     const key = text.trim();
     if (!key) return send(chatId, "Customer key লিখুন।");
-    await setState(chatId, "admin_reset_devices_confirm", { ...st.data, customer_key: key });
-    return send(chatId, "🔐 <b>Customer key received</b>\n\nProvider: <b>" + esc(st.data?.reset_provider_name ?? st.data?.reset_provider_id) + "</b>\nKey securely captured.\n\nএখন Check অথবা Reset নির্বাচন করুন।", {
+    await setState(chatId, "reset_devices_confirm", { ...st.data, customer_key: key });
+    return send(chatId, "🔐 <b>Customer key received</b>\\n\\nProvider: <b>" + esc(st.data?.reset_provider_name ?? st.data?.reset_provider_id) + "</b>\\nKey securely captured.\\n\\nএখন Check অথবা Reset নির্বাচন করুন।", {
       inline_keyboard: [
-        [{ text: "🔎 Check", callback_data: "adminresetdevices:check" }, { text: "♻️ Reset Devices", callback_data: "adminresetdevices:reset" }],
-        [{ text: "❌ Cancel", callback_data: "adminresetdevices:cancel" }],
+        [{ text: "🔎 Check", callback_data: "resetdevices:check" }, { text: "♻️ Reset Devices", callback_data: "resetdevices:reset" }],
+        [{ text: "❌ Cancel", callback_data: "resetdevices:cancel" }],
       ],
     });
   }
@@ -916,29 +926,64 @@ async function handleCallback(cq: any) {
   const user = resolvedUser ?? await ensureTelegramAccount(cq.from.id, chatId, cq.from.username, cq.from.first_name, true);
   const [kind, id] = String(cq.data ?? "").split(":");
   const ownerChatId = configuredOwnerChat;
-  if (kind === "adminresetdevices") {
-    if (!ownerChatId || String(chatId) !== String(ownerChatId)) return screen(chatId, cq.message?.message_id, "এই অপশনটি শুধু Bot Admin ব্যবহার করতে পারবেন।");
+  if (kind === "resetdevices") {
     if (id === "open") {
       try {
+        const allowed = await hasResetDevicesPremium(chatId, ownerChatId);
+        if (!allowed) return screen(chatId, cq.message?.message_id, "🔒 <b>Only for Reseller</b>\\n\\nReset Devices শুধু Premium Reseller ব্যবহার করতে পারবেন। Premium access পেতে Admin-এর কাছে request পাঠান।", {
+          inline_keyboard: [[{ text: "👑 Request for Reset Premium Access", callback_data: "resetdevices:request" }], [{ text: "⬅️ Main Menu", callback_data: "menu:home" }]],
+        });
         const providers = await getResetDeviceProviders();
         if (!providers.length) return screen(chatId, cq.message?.message_id, "Supplier থেকে কোনো reset provider পাওয়া যায়নি। পরে আবার চেষ্টা করুন।");
-        const rows = providers.map((provider) => [{ text: provider.name.slice(0, 60), callback_data: "adminresetdevices:provider_" + provider.id }]);
-        rows.push([{ text: "⬅️ Admin Menu", callback_data: "adminresetdevices:cancel" }]);
-        return screen(chatId, cq.message?.message_id, "📱 <b>Reset Devices</b>\n\nযে hack/provider-এর device reset করতে চান সেটি নির্বাচন করুন:", { inline_keyboard: rows });
+        const rows = providers.map((provider) => [{ text: provider.name.slice(0, 60), callback_data: "resetdevices:provider_" + provider.id }]);
+        rows.push([{ text: "⬅️ Main Menu", callback_data: "menu:home" }]);
+        return screen(chatId, cq.message?.message_id, "📱 <b>Reset Devices Premium</b>\\n\\nযে hack/provider-এর device reset করতে চান সেটি নির্বাচন করুন:", { inline_keyboard: rows });
       } catch (error) {
-        console.error("Telegram reset providers load failed", error);
-        return screen(chatId, cq.message?.message_id, "❌ Provider list লোড করা যায়নি: " + esc(error instanceof Error ? error.message : "Supplier error"));
+        console.error("Telegram reset providers/access failed", error);
+        return screen(chatId, cq.message?.message_id, "❌ Reset Devices খোলা যায়নি: " + esc(error instanceof Error ? error.message : "Supplier error"));
+      }
+    }
+    if (id === "request") {
+      try {
+        const allowed = await hasResetDevicesPremium(chatId, ownerChatId);
+        if (allowed) return screen(chatId, cq.message?.message_id, "✅ আপনার Reset Devices Premium access চালু আছে।", { inline_keyboard: [[{ text: "📱 Open Reset Devices", callback_data: "resetdevices:open" }]] });
+        const db = await admin();
+        const { data: pending } = await db.from("reset_device_requests").select("id").eq("telegram_chat_id", chatId).eq("status", "pending").maybeSingle();
+        if (pending) return screen(chatId, cq.message?.message_id, "⏳ আপনার Premium Access request ইতিমধ্যে Admin-এর কাছে পাঠানো হয়েছে। Approval-এর জন্য অপেক্ষা করুন।");
+        const { data: request, error } = await db.from("reset_device_requests").insert({
+          telegram_chat_id: chatId, telegram_user_id: cq.from.id, telegram_username: cq.from.username ?? null,
+          first_name: cq.from.first_name ?? null, status: "pending",
+        }).select("id").single();
+        if (error || !request) throw new Error(error?.message ?? "Request could not be created");
+        if (!ownerChatId) throw new Error("Admin Telegram notification is not configured");
+        const notice = await tg("sendMessage", {
+          chat_id: ownerChatId,
+          text: "📱 <b>Reset Devices Premium Request</b>\\n\\nUser: <b>" + esc(cq.from.username ? "@" + cq.from.username : cq.from.first_name ?? "Telegram user") + "</b>\\nChat ID: <code>" + chatId + "</code>\\nRequest: <code>" + request.id + "</code>\\n\\nApprove duration:",
+          parse_mode: "HTML",
+          reply_markup: { inline_keyboard: [
+            [{ text: "Approve 1 Day", callback_data: "resetreq:approve_" + request.id + "_24" }, { text: "Approve 7 Days", callback_data: "resetreq:approve_" + request.id + "_168" }],
+            [{ text: "Approve 15 Days", callback_data: "resetreq:approve_" + request.id + "_360" }, { text: "Approve 30 Days", callback_data: "resetreq:approve_" + request.id + "_720" }],
+            [{ text: "Reject", callback_data: "resetreq:reject_" + request.id }],
+          ] },
+        });
+        if (!notice?.ok) throw new Error("Admin notification could not be sent");
+        return screen(chatId, cq.message?.message_id, "✅ <b>Request Submitted</b>\\n\\nআপনার request Admin-এর কাছে পাঠানো হয়েছে। Approve হলে Telegram-এ জানানো হবে।");
+      } catch (error) {
+        console.error("Reset Devices premium request failed", error);
+        return screen(chatId, cq.message?.message_id, "❌ Request পাঠানো যায়নি: " + esc(error instanceof Error ? error.message : "Unknown error"));
       }
     }
     if (id.startsWith("provider_")) {
+      const allowed = await hasResetDevicesPremium(chatId, ownerChatId);
+      if (!allowed) return screen(chatId, cq.message?.message_id, "🔒 Premium access নেই বা মেয়াদ শেষ।");
       const providerId = Number(id.slice("provider_".length));
       if (!Number.isInteger(providerId) || providerId < 1) return screen(chatId, cq.message?.message_id, "Invalid provider.");
       try {
         const providers = await getResetDeviceProviders();
         const provider = providers.find((item) => item.id === providerId);
         if (!provider) return screen(chatId, cq.message?.message_id, "Provider পাওয়া যায়নি। আবার নির্বাচন করুন।");
-        await setState(chatId, "admin_reset_devices_key", { reset_provider_id: providerId, reset_provider_name: provider.name });
-        return screen(chatId, cq.message?.message_id, "📱 <b>Reset Devices</b>\n\nSelected: <b>" + esc(provider.name) + "</b>\n\nএখন customer-এর license key পাঠান। বাতিল করতে /cancel লিখুন।");
+        await setState(chatId, "reset_devices_key", { reset_provider_id: providerId, reset_provider_name: provider.name });
+        return screen(chatId, cq.message?.message_id, "📱 <b>Reset Devices</b>\\n\\nSelected: <b>" + esc(provider.name) + "</b>\\n\\nএখন customer-এর license key পাঠান। বাতিল করতে /cancel লিখুন।");
       } catch (error) {
         console.error("Telegram reset provider selection failed", error);
         return screen(chatId, cq.message?.message_id, "❌ Provider যাচাই করা যায়নি।");
@@ -946,13 +991,13 @@ async function handleCallback(cq: any) {
     }
     if (id === "cancel") {
       await setState(chatId, "");
-      return screen(chatId, cq.message?.message_id, "Reset Devices বাতিল হয়েছে।", {
-        inline_keyboard: [],
-      });
+      return screen(chatId, cq.message?.message_id, "Reset Devices বাতিল হয়েছে।", { inline_keyboard: [[{ text: "⬅️ Main Menu", callback_data: "menu:home" }]] });
     }
     if (id === "check" || id === "reset") {
+      const allowed = await hasResetDevicesPremium(chatId, ownerChatId);
+      if (!allowed) { await setState(chatId, ""); return screen(chatId, cq.message?.message_id, "🔒 Premium access নেই বা মেয়াদ শেষ।"); }
       const current = await getState(chatId);
-      if (current.state !== "admin_reset_devices_confirm") return screen(chatId, cq.message?.message_id, "Session শেষ হয়েছে। /jan থেকে Reset Devices আবার খুলুন।");
+      if (current.state !== "reset_devices_confirm" && current.state !== "admin_reset_devices_confirm") return screen(chatId, cq.message?.message_id, "Session শেষ হয়েছে। Reset Devices আবার খুলুন।");
       const providerId = Number(current.data?.reset_provider_id);
       const key = String(current.data?.customer_key ?? "");
       if (!Number.isInteger(providerId) || providerId < 1 || !key) return screen(chatId, cq.message?.message_id, "Provider বা customer key পাওয়া যায়নি। আবার শুরু করুন।");
@@ -961,17 +1006,41 @@ async function handleCallback(cq: any) {
         const status = String(result.status ?? (result.success === true ? "success" : "response"));
         const message = String(result.msg ?? result.message ?? result.error ?? "Supplier response received");
         if (id === "reset") await setState(chatId, "");
-        return screen(chatId, cq.message?.message_id, (status.toLowerCase() === "success" ? "✅" : "ℹ️") + " <b>" + (id === "check" ? "Device Check Result" : "Reset Devices Result") + "</b>\n\nProvider: <b>" + esc(current.data?.reset_provider_name ?? providerId) + "</b>\nStatus: <b>" + esc(status) + "</b>\n" + esc(message), id === "check" ? {
-          inline_keyboard: [
-            [{ text: "♻️ Reset Devices", callback_data: "adminresetdevices:reset" }],
-            [{ text: "❌ Cancel", callback_data: "adminresetdevices:cancel" }],
-          ],
-        } : { inline_keyboard: [[{ text: "⬅️ Admin Menu (/jan)", callback_data: "adminresetdevices:open" }]] });
+        return screen(chatId, cq.message?.message_id, (status.toLowerCase() === "success" ? "✅" : "ℹ️") + " <b>" + (id === "check" ? "Device Check Result" : "Reset Devices Result") + "</b>\\n\\nProvider: <b>" + esc(current.data?.reset_provider_name ?? providerId) + "</b>\\nStatus: <b>" + esc(status) + "</b>\\n" + esc(message), id === "check" ? {
+          inline_keyboard: [[{ text: "♻️ Reset Devices", callback_data: "resetdevices:reset" }], [{ text: "❌ Cancel", callback_data: "resetdevices:cancel" }]],
+        } : { inline_keyboard: [[{ text: "⬅️ Main Menu", callback_data: "menu:home" }]] });
       } catch (error) {
         console.error("Telegram reset devices supplier request failed", error);
         return screen(chatId, cq.message?.message_id, "❌ Supplier request failed: " + esc(error instanceof Error ? error.message : "Unknown error"));
       }
     }
+  }
+  if (kind === "resetreq") {
+    if (!ownerChatId || String(chatId) !== String(ownerChatId) || String(cq.from.id) !== String(ownerChatId)) return screen(chatId, cq.message?.message_id, "এই approval শুধু Bot Admin করতে পারবেন।");
+    const approveMatch = id.match(/^approve_([0-9a-f-]{36})_(\\d+)$/i);
+    const rejectMatch = id.match(/^reject_([0-9a-f-]{36})$/i);
+    const requestId = approveMatch?.[1] ?? rejectMatch?.[1];
+    if (!requestId) return screen(chatId, cq.message?.message_id, "Invalid request.");
+    const db = await admin();
+    const { data: request, error } = await db.from("reset_device_requests").select("id,telegram_chat_id,status").eq("id", requestId).maybeSingle();
+    if (error || !request || request.status !== "pending") return screen(chatId, cq.message?.message_id, "Request আগেই review হয়েছে বা পাওয়া যায়নি।");
+    if (approveMatch) {
+      const hours = Number(approveMatch[2]);
+      const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+      const { error: grantError } = await db.from("reset_key_users").upsert({
+        telegram_chat_id: request.telegram_chat_id, expires_at: expiresAt,
+      }, { onConflict: "telegram_chat_id" });
+      if (grantError) return screen(chatId, cq.message?.message_id, "Access grant failed: " + esc(grantError.message));
+      const { error: updateError } = await db.from("reset_device_requests").update({
+        status: "approved", reviewed_at: new Date().toISOString(), expires_at: expiresAt,
+      }).eq("id", requestId);
+      if (updateError) return screen(chatId, cq.message?.message_id, "Request update failed: " + esc(updateError.message));
+      await tg("sendMessage", { chat_id: request.telegram_chat_id, text: "✅ <b>Reset Devices Premium Access Approved</b>\\n\\nDuration: <b>" + hours + " hours</b>\\nExpires: <b>" + new Date(expiresAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }) + "</b>", parse_mode: "HTML" });
+      return screen(chatId, cq.message?.message_id, "✅ Premium access approved for <code>" + request.telegram_chat_id + "</code> (" + hours + " hours).", { inline_keyboard: [] });
+    }
+    await db.from("reset_device_requests").update({ status: "rejected", reviewed_at: new Date().toISOString() }).eq("id", requestId);
+    await tg("sendMessage", { chat_id: request.telegram_chat_id, text: "❌ আপনার Reset Devices Premium Access request reject করা হয়েছে।", parse_mode: "HTML" });
+    return screen(chatId, cq.message?.message_id, "❌ Premium access request rejected.", { inline_keyboard: [] });
   }
   if (kind === "adminmaintenance") {
     if (!ownerChatId || String(chatId) !== String(ownerChatId)) return screen(chatId, cq.message?.message_id, "এই অপশনটি শুধু Bot Admin ব্যবহার করতে পারবেন।");
