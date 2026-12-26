@@ -64,6 +64,26 @@ const numStock = (r: Row) => {
   const n = Number(r.stock ?? r.Stock ?? r.available_stock ?? r.quantity ?? r.available ?? r.stock_count);
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
 };
+const mediaUrls = (...values: unknown[]): string[] => {
+  const found: string[] = [];
+  const visit = (value: unknown, depth = 0) => {
+    if (depth > 4 || value == null) return;
+    if (typeof value === "string") {
+      const url = value.trim();
+      if (/^https?:\\/\\//i.test(url)) found.push(url);
+      return;
+    }
+    if (Array.isArray(value)) { for (const item of value) visit(item, depth + 1); return; }
+    if (typeof value === "object") {
+      const row = value as Row;
+      for (const key of ["url", "src", "link", "image", "image_url", "image_link", "thumbnail", "photo", "video", "video_url", "video_link"]) {
+        if (row[key] != null) visit(row[key], depth + 1);
+      }
+    }
+  };
+  for (const value of values) visit(value);
+  return [...new Set(found)];
+};
 const INR_TO_BDT = 1.345;
 async function supplier(action: string, apiKey: string) {
   const body = new URLSearchParams({ api_key: apiKey, action });
@@ -156,8 +176,18 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           .sort((a, b) => Number(!!b.is_active) - Number(!!a.is_active) || Number(!!b.provider_auto_api) - Number(!!a.provider_auto_api))[0]
           ?? existingProducts.filter((p) => normalizeName(p.name) === normalizeName(name) && (!str(p.provider_product_id) || str(p.provider_product_id) === pid))
             .sort((a, b) => Number(!!b.is_active) - Number(!!a.is_active))[0];
-        const image = str(supplierProduct.image ?? supplierProduct.image_url ?? supplierProduct.image_link ?? supplierProduct.thumbnail ?? supplierProduct.img ?? supplierProduct.photo);
-        const video = str(supplierProduct.video_link ?? supplierProduct.video_url ?? supplierProduct.demo_url ?? supplierProduct.video ?? supplierProduct.youtube_url ?? supplierProduct.links?.video_link ?? supplierProduct.links?.video ?? supplierProduct.links?.demo ?? supplierProduct.video_file);
+        const imageUrls = mediaUrls(
+          supplierProduct.image, supplierProduct.image_url, supplierProduct.image_link, supplierProduct.thumbnail,
+          supplierProduct.img, supplierProduct.photo, supplierProduct.images, supplierProduct.gallery,
+          supplierProduct.photos, supplierProduct.media?.images, supplierProduct.links?.images,
+        );
+        const image = imageUrls[0] ?? "";
+        const video = mediaUrls(
+          supplierProduct.video_link, supplierProduct.video_url, supplierProduct.demo_url, supplierProduct.video,
+          supplierProduct.youtube_url, supplierProduct.video_file, supplierProduct.videos,
+          supplierProduct.media?.videos, supplierProduct.links?.video_link, supplierProduct.links?.video,
+          supplierProduct.links?.demo,
+        )[0] ?? "";
         const setup = str(supplierProduct.setup_video_link ?? supplierProduct.tutorial_url ?? supplierProduct.setup_link ?? supplierProduct.links?.setup_video_link ?? supplierProduct.links?.tutorial ?? supplierProduct.setup_video ?? supplierProduct.guide_url);
         const updateLink = str(supplierProduct.link ?? supplierProduct.website ?? supplierProduct.download_url ?? supplierProduct.links?.link ?? supplierProduct.links?.download);
         if (image) productsWithImages++;
@@ -173,7 +203,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         if (!productMatch) productPatch.price = 0;
         const productStock = numStock(supplierProduct);
         if (productStock !== null) productPatch.provider_stock = productStock;
-        if (image) { productPatch.image_url = image; productPatch.images = [image]; }
+        if (image) { productPatch.image_url = image; productPatch.images = imageUrls; }
         if (video) productPatch.demo_url = video;
         if (setup) productPatch.setup_tutorial_url = setup;
         if (updateLink) productPatch.tutorial_url = updateLink;
