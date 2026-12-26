@@ -109,7 +109,7 @@ const proCreditValue = (r: Row): number | null => {
   for (const key of keys) {
     const value = source[key];
     if (value === null || value === undefined || value === "") continue;
-    const match = String(value).replace(/,/g, "").match(/-?\\d+(?:\\.\\d+)?/);
+    const match = String(value).replace(/,/g, "").match(/-?\d+(?:\.\d+)?/);
     if (!match) continue;
     const n = Number(match[0]);
     if (Number.isFinite(n) && n >= 0) return n;
