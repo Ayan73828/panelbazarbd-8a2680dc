@@ -2,7 +2,7 @@ import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-ro
 import { queryOptions, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, ImageIcon, ShoppingCart } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ImageIcon, ShoppingCart } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { ProductCard, type ProductRow } from "@/components/site/ProductCard";
@@ -190,6 +190,11 @@ function ProductDetail() {
   return (
     <SiteLayout>
       <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:py-8">
+        <div className="mb-4">
+          <Button asChild type="button" variant="outline" className="rounded-full">
+            <Link to="/products"><ArrowLeft className="mr-2 h-4 w-4" /> Back to products</Link>
+          </Button>
+        </div>
         <div className="grid items-start gap-5 sm:gap-7 lg:grid-cols-2 lg:gap-10">
           <div>
             <div className="panel group relative mx-auto aspect-[5/3] w-full max-w-[440px] overflow-hidden border-white/[0.08] bg-surface-2 shadow-glow">
