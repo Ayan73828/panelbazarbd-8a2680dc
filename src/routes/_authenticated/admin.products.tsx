@@ -281,7 +281,6 @@ function BulkImageDialog({ products, onClose, onSaved }: { products: P[]; onClos
       toast.error(`Uploaded ${completed}; failed ${failures.length}: ${failures.slice(0, 2).join(", ")}`);
     } else {
       toast.success(`Successfully uploaded ${completed} product images`);
-      onSaved();
     }
     if (completed > 0) onSaved();
   };
