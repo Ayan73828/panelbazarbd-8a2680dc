@@ -55,7 +55,7 @@ const MENU = {
     [premiumButton({ text: "🧾 My Order", callback_data: "menu:orders" }, "primary"), premiumButton({ text: "👑 Profile", callback_data: "menu:profile" }, "primary")],
     [premiumButton({ text: "💳 Add Balance", callback_data: "menu:fund" }, "primary"), premiumButton({ text: "🎟️ Redeem Code", callback_data: "menu:redeem" }, "primary")],
     [premiumButton({ text: "🤝 Referral", callback_data: "menu:referral" }, "primary")],
-    [premiumButton({ text: "🏪 Reseller Dashboard", callback_data: "menu:reseller" }, "success")],
+    [premiumButton({ text: "🏪 Pro Reseller Dashboard", callback_data: "menu:reseller" }, "success")],
     [premiumButton({ text: "📱 Reset Devices", callback_data: "resetdevices:open" }, "primary")],
     [premiumButton({ text: "💬 Support", callback_data: "menu:support" }, "primary")],
     [premiumButton({ text: "🔗 Linked Website Account", callback_data: "menu:link_account" }, "primary")],
