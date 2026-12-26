@@ -189,18 +189,20 @@ function ProductDialog({ value, cats, onClose, onSaved }: { value: P; cats: P[];
               <Input type="file" accept="image/*" disabled={uploadingImage} onChange={(e) => { void uploadProductImages(e.target.files, "main"); e.currentTarget.value = ""; }} />
             </Field>
             {uploadingImage && <p className="text-sm text-muted-foreground">Uploading image…</p>}
-            {f.image_url && <div className="flex items-center gap-3 rounded-lg border p-2"><img src={f.image_url} alt="Product preview" className="h-20 w-20 rounded-md object-cover" /><div className="min-w-0 flex-1"><p className="text-sm font-medium">Selected main photo</p><Button type="button" variant="ghost" size="sm" onClick={() => set("image_url", "")}>Remove photo</Button></div></div>}
+            <Field label="Main photo URL" hint="Paste a direct HTTPS image link, or choose a photo from your gallery above."><Input type="url" placeholder="https://example.com/photo.jpg" value={f.image_url ?? ""} onChange={(e) => set("image_url", e.target.value)} /></Field>
+            {f.image_url && <div className="flex items-center gap-3 rounded-lg border p-2"><img src={f.image_url} alt="Product preview" className="h-20 w-20 rounded-md object-cover" /><div className="min-w-0 flex-1"><p className="text-sm font-medium">Main photo preview</p><Button type="button" variant="ghost" size="sm" onClick={() => set("image_url", "")}>Remove photo</Button></div></div>}
           </div>
           <div className="sm:col-span-2 space-y-2">
             <Field label="Additional product photos" hint="Choose one or multiple photos from your phone gallery. Each image must be under 8 MB.">
               <Input type="file" accept="image/*" multiple disabled={uploadingImage} onChange={(e) => { void uploadProductImages(e.target.files, "gallery"); e.currentTarget.value = ""; }} />
             </Field>
+            <Field label="Additional photo URLs" hint="Paste direct HTTPS image links, one URL per line. You can also select photos from your gallery above."><Textarea rows={3} placeholder={"https://example.com/photo-1.jpg\nhttps://example.com/photo-2.jpg"} value={f.images ?? ""} onChange={(e) => set("images", e.target.value)} /></Field>
             {String(f.images || "").split("\n").filter(Boolean).length > 0 && <div className="grid grid-cols-3 gap-2">{String(f.images || "").split("\n").map((url, index) => url.trim() ? <div key={url + index} className="relative overflow-hidden rounded-lg border"><img src={url.trim()} alt={`Product photo ${index + 1}`} className="h-24 w-full object-cover" /><Button type="button" variant="secondary" size="sm" className="w-full rounded-none" onClick={() => set("images", String(f.images || "").split("\n").filter(Boolean).filter((_, i) => i !== index).join("\n"))}>Remove</Button></div> : null)}</div>}
           </div>
           <div className="sm:col-span-2"><Field label="Short description"><Input maxLength={300} value={f.short_description ?? ""} onChange={(e) => set("short_description", e.target.value)} /></Field></div>
           <div className="sm:col-span-2"><Field label="Full description"><Textarea rows={4} value={f.full_description ?? ""} onChange={(e) => set("full_description", e.target.value)} /></Field></div>
           <div className="sm:col-span-2"><Field label="Features" hint="One per line"><Textarea rows={3} value={f.features} onChange={(e) => set("features", e.target.value)} /></Field></div>
-          <Field label="Demo URL"><Input value={f.demo_url ?? ""} onChange={(e) => set("demo_url", e.target.value)} /></Field>
+          <div className="sm:col-span-2"><Field label="Product video URL" hint="Paste a direct HTTPS video link (.mp4, .webm, .ogg). This video appears in the product media area."><Input type="url" placeholder="https://example.com/product-video.mp4" value={f.demo_url ?? ""} onChange={(e) => set("demo_url", e.target.value)} /></Field></div>
           <Field label="Purchase / access URL" hint="Shown to buyers after order completes"><Input value={f.purchase_url ?? ""} onChange={(e) => set("purchase_url", e.target.value)} /></Field>
           <div className="sm:col-span-2"><Field label="Setup Tutorial URL" hint="YouTube, Telegram, or any https link. Shown after successful purchase on website and Telegram."><Input type="url" placeholder="https://…" value={f.setup_tutorial_url ?? ""} onChange={(e) => set("setup_tutorial_url", e.target.value)} /></Field></div>
           <SwitchField label="Visible on site" checked={!!f.is_active} onChange={(v) => set("is_active", v)} />
