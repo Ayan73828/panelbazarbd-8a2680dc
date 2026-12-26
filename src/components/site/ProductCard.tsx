@@ -55,7 +55,8 @@ export function ProductCard({
     } catch { /* Not a YouTube URL. */ }
     return "";
   })();
-  const videoEmbedUrl = videoId ? `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=1&loop=1&playlist=${videoId}&controls=0&modestbranding=1` : "";\n  const playableVideoUrl = directVideo ? `/api/media/video?url=${encodeURIComponent(supplierVideoUrl)}` : "";
+  const videoEmbedUrl = videoId ? `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=1&loop=1&playlist=${videoId}&controls=0&modestbranding=1` : "";
+  const playableVideoUrl = directVideo ? `/api/media/video?url=${encodeURIComponent(supplierVideoUrl)}` : "";
 
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/80 shadow-sm shadow-black/[0.03] transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/[0.08]">
