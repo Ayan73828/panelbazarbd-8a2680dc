@@ -42,7 +42,8 @@ export function ProductCard({
   const hasDiscount = (!!product.discount_price && Number(product.discount_price) > 0) || campaignActive;
   const maintenance = ["maintenance", "under_maintenance", "under maintenance"].includes(String(product.provider_status ?? "").trim().toLowerCase());
   const supplierVideoUrl = String(product.demo_url ?? "").trim();
-  const directVideo = /\.(mp4|webm|ogg|m3u8)(\?.*)?$/i.test(supplierVideoUrl);\n  const hasSupplierVideo = !!supplierVideoUrl && !/(^|\\.)t\\.me\\//i.test(supplierVideoUrl);
+  const directVideo = /\.(mp4|webm|ogg|m3u8)(\?.*)?$/i.test(supplierVideoUrl);
+  const hasSupplierVideo = !!supplierVideoUrl && !/(^|\\.)t\\.me\\//i.test(supplierVideoUrl);
   const videoId = (() => {
     try {
       const url = new URL(supplierVideoUrl);
