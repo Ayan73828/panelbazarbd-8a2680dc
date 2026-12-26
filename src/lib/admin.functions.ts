@@ -441,7 +441,7 @@ export const adminListResetDeviceRequests = createServerFn({ method: "GET" })
 export const adminAddResetKeyUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({
-    telegramChatId: z.string().trim().regex(/^-?\\d{5,20}$/, "Enter a valid Telegram Chat ID"),
+    telegramChatId: z.string().trim().regex(/^-?\d{5,20}$/, "Enter a valid Telegram Chat ID"),
     durationHours: z.number().int().min(1).max(87600),
   }).parse(d))
   .handler(async ({ data, context }) => {
@@ -458,7 +458,7 @@ export const adminAddResetKeyUser = createServerFn({ method: "POST" })
 
 export const adminRemoveResetKeyUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ telegramChatId: z.string().trim().regex(/^-?\\d{5,20}$/) }).parse(d))
+  .inputValidator((d) => z.object({ telegramChatId: z.string().trim().regex(/^-?\d{5,20}$/) }).parse(d))
   .handler(async ({ data, context }) => {
     await assertMainResetAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -491,7 +491,7 @@ export const adminReviewResetDeviceRequest = createServerFn({ method: "POST" })
         .update({ status: "approved", reviewed_at: now, reviewed_by: context.userId, expires_at: expiresAt }).eq("id", data.requestId);
       if (updateError) throw new Error(updateError.message);
       const { tgApi } = await import("@/lib/telegram-bot.server");
-      await tgApi("sendMessage", { chat_id: request.telegram_chat_id, text: "✅ <b>Reset Devices Premium Access Approved</b>\\n\\nDuration: <b>" + data.durationHours + " hours</b>\\nExpires: <b>" + new Date(expiresAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }) + "</b>", parse_mode: "HTML" });
+      await tgApi("sendMessage", { chat_id: request.telegram_chat_id, text: "✅ <b>Reset Devices Premium Access Approved</b>\n\nDuration: <b>" + data.durationHours + " hours</b>\nExpires: <b>" + new Date(expiresAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }) + "</b>", parse_mode: "HTML" });
       return { ok: true, expiresAt };
     }
     const { error } = await supabaseAdmin.from("reset_device_requests")
@@ -527,7 +527,7 @@ export const requestResetDevicePremiumAccess = createServerFn({ method: "POST" }
     const username = telegram.telegram_username ? "@" + telegram.telegram_username : "Telegram user";
     const sent = await tgApi("sendMessage", {
       chat_id: adminChatId,
-      text: "📱 <b>Reset Devices Premium Access Request</b>\\n\\nUser: <b>" + username + "</b>\\nTelegram Chat ID: <code>" + telegram.telegram_chat_id + "</code>\\nRequest ID: <code>" + request.id + "</code>\\n\\nApprove duration:",
+      text: "📱 <b>Reset Devices Premium Access Request</b>\n\nUser: <b>" + username + "</b>\nTelegram Chat ID: <code>" + telegram.telegram_chat_id + "</code>\nRequest ID: <code>" + request.id + "</code>\n\nApprove duration:",
       parse_mode: "HTML",
       reply_markup: { inline_keyboard: [
         [{ text: "Approve 1 Day", callback_data: "resetreq:approve_" + request.id + "_24" }, { text: "Approve 7 Days", callback_data: "resetreq:approve_" + request.id + "_168" }],
