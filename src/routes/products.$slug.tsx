@@ -135,6 +135,8 @@ function ProductDetail() {
   const images = p ? [p.image_url, ...(p.images ?? [])].filter((x): x is string => !!x) : [];
   const [active, setActive] = useState(0);
   const [mainImageFailed, setMainImageFailed] = useState(false);
+  const [mainVideoFailed, setMainVideoFailed] = useState(false);
+  useEffect(() => { setMainVideoFailed(false); setMainImageFailed(false); setActive(0); }, [p?.id, p?.demo_url, p?.image_url]);
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
 
@@ -199,7 +201,11 @@ function ProductDetail() {
         <div className="grid items-start gap-5 sm:gap-7 lg:grid-cols-2 lg:gap-10">
           <div>
             <div className="panel group relative mx-auto aspect-[5/3] w-full max-w-[440px] overflow-hidden border-white/[0.08] bg-surface-2 shadow-glow">
-              {images[active] && !mainImageFailed ? (
+              {p.demo_url && !mainVideoFailed && /\.(mp4|webm|ogg)(\?|$)/i.test(p.demo_url) ? (
+                <video key={p.demo_url} src={p.demo_url} controls autoPlay muted loop playsInline preload="metadata" onError={() => setMainVideoFailed(true)} className="h-full w-full object-contain bg-black" />
+              ) : p.demo_url && !mainVideoFailed && productVideoEmbed(p.demo_url) ? (
+                <iframe src={productVideoEmbed(p.demo_url)!} title={p.name + " video"} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="h-full w-full" />
+              ) : images[active] && !mainImageFailed ? (
                 <img referrerPolicy="no-referrer" src={images[active]} alt={p.name} fetchPriority="high" onError={() => setMainImageFailed(true)} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]" />
               ) : (
                 <div className="flex h-full items-center justify-center text-muted-foreground"><ImageIcon className="h-10 w-10" /></div>
@@ -259,18 +265,6 @@ function ProductDetail() {
             )}
           </div>
         </div>
-        {p.demo_url && (
-          <section id="product-video" className="panel mt-6 p-4 sm:mt-8 sm:p-6">
-            <h2 className="mb-3 text-lg font-semibold">Product Video</h2>
-            {/\.(mp4|webm|ogg)(\?|$)/i.test(p.demo_url) ? (
-              <video src={p.demo_url} controls playsInline preload="metadata" className="w-full max-h-[520px] rounded-xl bg-black" />
-            ) : productVideoEmbed(p.demo_url) ? (
-              <div className="aspect-video overflow-hidden rounded-xl bg-black">
-                <iframe src={productVideoEmbed(p.demo_url)!} title={p.name + " product video"} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen className="h-full w-full" />
-              </div>
-            ) : null}
-          </section>
-        )}
         {p.full_description && (
           <section className="panel mt-6 p-4 sm:mt-8 sm:p-6">
             <h2 className="mb-3 text-lg font-semibold">Description</h2>
