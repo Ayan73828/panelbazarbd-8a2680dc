@@ -322,6 +322,65 @@ async function handleUpdateInternal(u: any) {
   }
 
 
+  if ((st.state === "telegram_deposit_amount" || st.state === "telegram_deposit_trx") && text) {
+    if (text === "/cancel") {
+      await setState(chatId, "");
+      return send(chatId, "Deposit request বাতিল করা হয়েছে।", MENU);
+    }
+    const targetUserId = String(st.data?.deposit_user_id ?? "");
+    if (!user?.id || targetUserId !== String(user.id)) {
+      await setState(chatId, "");
+      return send(chatId, "Account যাচাই করা যায়নি। আবার Add Balance থেকে শুরু করুন।", MENU);
+    }
+    if (st.state === "telegram_deposit_amount") {
+      const amount = Number(text.replace(/[৳, ]/g, ""));
+      if (!Number.isFinite(amount) || amount < 1 || amount > 100000) {
+        return send(chatId, "সঠিক Amount লিখুন (৳১–৳১,০০,০০০)।");
+      }
+      await setState(chatId, "telegram_deposit_trx", { ...st.data, deposit_amount: Math.round(amount * 100) / 100 });
+      return send(chatId, `Amount: <b>${tk(amount)}</b>\n\nএখন আপনার Payment Transaction ID (TRX ID) লিখে পাঠান।\n\nবাতিল করতে /cancel লিখুন।`);
+    }
+    const trxId = text.trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{4,64}$/.test(trxId)) return send(chatId, "সঠিক Transaction ID লিখুন (৪–৬৪ অক্ষর)।");
+    const ownerChat = await telegramOwnerChatId();
+    if (!ownerChat) return send(chatId, "Admin notification সেটআপ করা নেই। এখন request জমা হয়নি; Support-এ যোগাযোগ করুন।");
+    const db = await admin();
+    const { data: duplicate, error: duplicateError } = await db.from("payments")
+      .select("id").eq("trx_id", trxId).in("status", ["pending", "completed", "used"]).limit(1).maybeSingle();
+    if (duplicateError) {
+      console.error("Telegram deposit duplicate check failed", duplicateError);
+      return send(chatId, "Transaction ID যাচাই করা যায়নি। আবার চেষ্টা করুন।");
+    }
+    if (duplicate) return send(chatId, "এই Transaction ID দিয়ে আগে একটি payment request জমা হয়েছে। সঠিক TRX ID দিন অথবা /cancel লিখুন।");
+    const method = String(st.data?.deposit_method ?? "");
+    if (method !== "bkash" && method !== "nagad") return send(chatId, "Payment method যাচাই করা যায়নি। আবার Add Balance থেকে শুরু করুন।");
+    const amount = Number(st.data?.deposit_amount);
+    if (!Number.isFinite(amount) || amount <= 0) return send(chatId, "Amount যাচাই করা যায়নি। আবার Add Balance থেকে শুরু করুন।");
+    const { data: payment, error: insertError } = await db.from("payments").insert({
+      user_id: targetUserId, amount, method, trx_id: trxId, status: "pending",
+    }).select("id").single();
+    if (insertError || !payment) {
+      console.error("Telegram manual deposit insert failed", insertError);
+      return send(chatId, "Payment request জমা হয়নি। আবার চেষ্টা করুন।");
+    }
+    const username = m.from.username ? "@" + m.from.username : (user.name || user.username || "Telegram user");
+    const adminNotice = await tg("sendMessage", {
+      chat_id: ownerChat,
+      text: `💳 <b>New Telegram Deposit Request</b>\n\nUser: ${esc(username)}\nTelegram ID: <code>${m.from.id}</code>\nMethod: <b>${method === "bkash" ? "bKash" : "Nagad"}</b>\nAmount: <b>${tk(amount)}</b>\nTRX ID: <code>${esc(trxId)}</code>`,
+      parse_mode: "HTML",
+      reply_markup: { inline_keyboard: [[
+        { text: "✅ Approve", callback_data: "manualapprove:" + payment.id },
+        { text: "❌ Reject", callback_data: "manualreject:" + payment.id },
+      ]] },
+    });
+    await setState(chatId, "");
+    if (!adminNotice?.ok) {
+      console.error("Telegram deposit admin notification failed", adminNotice);
+      return send(chatId, `✅ Deposit request তৈরি হয়েছে (Pending)।\nAmount: <b>${tk(amount)}</b>\nTRX ID: <code>${esc(trxId)}</code>\n\nAdmin notification পাঠানো যায়নি; Support-এ যোগাযোগ করুন।`, MENU);
+    }
+    return send(chatId, `✅ <b>Deposit Request Submitted</b>\n\nMethod: ${method === "bkash" ? "bKash" : "Nagad"}\nAmount: <b>${tk(amount)}</b>\nTRX ID: <code>${esc(trxId)}</code>\nStatus: <b>Pending</b>\n\nAdmin Approve করলে আপনার Wallet-এ টাকা যোগ হবে।`, MENU);
+  }
+
   if (st.state.startsWith("admin_coupon_") && text) {
     if (text === "/cancel") { await setState(chatId, ""); return send(chatId, "Discount coupon তৈরি বাতিল হয়েছে।"); }
     if (String(chatId) !== String(ownerChatForAdmin) || !ownerChatForAdmin) { await setState(chatId, ""); return send(chatId, "অনুমতি নেই।"); }
@@ -622,60 +681,26 @@ async function handleUpdateInternal(u: any) {
   }
 }
 
-async function showFundAmounts(chatId: number, user: any, method = "", messageId?: number) {
-  const balanceLine = `💳 Current Balance: ${dualMoney(user.balance)}\n\n━━━━━━━━━━━━━━━━━━━━━━\n💳 Available Payment Methods:\n🇧🇩 Bangladeshi payment (bKash/Nagad)\n\n✅ Use balance for purchases!\n━━━━━━━━━━━━━━━━━━━━━━`;
-  if (!method) {
-    const amounts = [50, 100, 200, 500, 1000, 2000];
-    const rows = [amounts.slice(0, 3), amounts.slice(3)].filter(row => row.length)
-      .map(row => row.map(amount => ({ text: `৳${amount}`, callback_data: `fundshort:${amount}` })));
-    rows.push([{ text: "⬅️ Back to Main Menu", callback_data: "menu:home" }]);
-    return screen(chatId, messageId,
-      `💰 ━━ <b>ADD BALANCE</b> ━━ 💰\n\n${balanceLine}\n\nSelect amount to deposit (minimum ৳৫০).\nChoose your payment method next:`,
-      { inline_keyboard: rows });
-  }
-  const amount = Number((method.match(/\d+/) ?? ["100"])[0]);
-  return screen(chatId, messageId, `💰 ━━ <b>ADD BALANCE</b> ━━ 💰\n\n${balanceLine}\n\nAmount: <b>${tk(amount)}</b>\nPayment method বেছে নিন:`, {
-    inline_keyboard: [
-      [{ text: "🇧🇩 Bangladeshi payment (bKash/Nagad)", callback_data: `fundpay:uddokta:${amount}` }],
-      [{ text: "⬅️ Back to amounts", callback_data: "menu:fund" }],
-    ],
-  });
+async function showFundAmounts(chatId: number, user: any, _method = "", messageId?: number) {
+  const balanceLine = `💳 Current Balance: ${dualMoney(user.balance)}`;
+  return screen(chatId, messageId,
+    `💰 ━━ <b>ADD BALANCE</b> ━━ 💰\n\n${balanceLine}\n\nPayment method বেছে নিন:`,
+    { inline_keyboard: [
+      [{ text: "🟣 bKash", callback_data: "fundmethod:bkash" }],
+      [{ text: "🟠 Nagad", callback_data: "fundmethod:nagad" }],
+      [{ text: "⬅️ Back to Main Menu", callback_data: "menu:home" }],
+    ] });
 }
-async function startTelegramPayment(chatId: number, user: any, amount: number, method = "UddoktaPay", messageId?: number) {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { paymentBaseUrl } = await import("@/lib/uddoktapay.server");
-  const apiKey = process.env["UDDOKTAPAY_API_KEY"] || (await privateSetting("uddoktapay_api_key"));
-  if (!apiKey) return screen(chatId, messageId, "⚠️ Payment gateway এখন কনফিগার করা নেই। Admin-এর সাথে যোগাযোগ করুন।", { inline_keyboard: [[{ text: "⬅️ Back", callback_data: "menu:fund" }]] });
-  const ref = crypto.randomUUID();
-  const { error: insErr } = await supabaseAdmin.from("uddoktapay_payments").insert({
-    id: ref, user_id: user.id, invoice_id: `pending-${ref}`, amount, status: "pending",
+
+async function startManualTelegramDeposit(chatId: number, user: any, method: "bkash" | "nagad", messageId?: number) {
+  await setState(chatId, "telegram_deposit_amount", {
+    deposit_user_id: user.id,
+    deposit_method: method,
+    deposit_amount: null,
   });
-  if (insErr) return screen(chatId, messageId, "❌ Payment request তৈরি হয়নি। আবার চেষ্টা করুন।");
-  const origin = SITE_URL.replace(/\/$/, "");
-  const res = await fetch(`${await paymentBaseUrl()}/checkout-v2`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json", "RT-UDDOKTAPAY-API-KEY": apiKey },
-    body: JSON.stringify({
-      full_name: user.name || user.username || "Customer",
-      email: user.email || "customer@example.com",
-      amount: String(amount),
-      metadata: { user_id: user.id, ref, source: "telegram", method },
-      redirect_url: `${origin}/payment/telegram-success`,
-      return_type: "GET",
-      cancel_url: `${origin}/payment/cancel`,
-      webhook_url: `${origin}/api/public/uddoktapay/webhook`,
-    }),
-  });
-  const body = await res.json().catch(() => null);
-  if (!res.ok || !body?.payment_url) {
-    await supabaseAdmin.from("uddoktapay_payments").update({ status: "failed", raw: body }).eq("id", ref);
-    console.error("Telegram UddoktaPay checkout failed", res.status, body);
-    return screen(chatId, messageId, "❌ Payment link তৈরি হয়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।", { inline_keyboard: [[{ text: "↩️ Try again", callback_data: `fundamount:${amount}` }], [{ text: "⬅️ Back", callback_data: "menu:fund" }]] });
-  }
-  await supabaseAdmin.from("uddoktapay_payments").update({ raw: body }).eq("id", ref);
-  return screen(chatId, messageId, `🧾 <b>PAYMENT SUMMARY</b>\n\nAmount: <b>${tk(amount)}</b>\nPayment: <b>${esc(method)}</b>\nStatus: Pending\n\nPayment successful হলে wallet অটো credit হবে।`, {
-    inline_keyboard: [[{ text: "🔗 Open payment", url: body.payment_url }], [{ text: "⬅️ Back", callback_data: "menu:fund" }]],
-  });
+  const label = method === "bkash" ? "bKash" : "Nagad";
+  return screen(chatId, messageId,
+    `💳 <b>${label} Deposit</b>\n\nটাকা পাঠানোর নম্বর: <code>01956264913</code>\n\nএই নম্বরে Send Money করুন। তারপর কত টাকা পাঠিয়েছেন তা লিখুন।\n\nবাতিল করতে /cancel লিখুন।`);
 }
 
 let telegramCatalogCache: { expiresAt: number; categories: any[]; products: any[] } | null = null;
@@ -1045,24 +1070,14 @@ async function handleCallback(cq: any) {
     return screen(chatId, cq.message?.message_id, "❌ Reseller activation করা যায়নি। Support-এ যোগাযোগ করুন।");
   }
   if (kind === "fundshort" && id) {
-    const amount = Number(id);
-    if (!(amount >= 50 && amount <= 100000)) return screen(chatId, cq.message?.message_id, "সঠিক amount নির্বাচন করুন।");
-    return screen(chatId, cq.message?.message_id, `💰 ━━ <b>ADD BALANCE</b> ━━ 💰\nAmount: <b>${tk(amount)}</b>\nPayment method বেছে নিন:`, {
-      inline_keyboard: [[{ text: "🇧🇩 Bangladeshi payment (bKash/Nagad)", callback_data: `fundpay:uddokta:${amount}` }], [{ text: "⬅️ Back to amounts", callback_data: "menu:fund" }]],
-    });
+    return showFundAmounts(chatId, user, "", cq.message?.message_id);
   }
   if (kind === "fundmethod" && id) {
-    const method = id === "bkash" ? "bKash / UddoktaPay" : id === "nagad" ? "Nagad / UddoktaPay" : "UddoktaPay";
-    return showFundAmounts(chatId, user, method, cq.message?.message_id);
+    if (id !== "bkash" && id !== "nagad") return screen(chatId, cq.message?.message_id, "সঠিক payment method নির্বাচন করুন।");
+    return startManualTelegramDeposit(chatId, user, id, cq.message?.message_id);
   }
   if (kind === "fundpay" && id) {
-    const [, methodId, rawAmount] = String(cq.data ?? "").split(":");
-    const amount = Number(rawAmount);
-    const method = "Bangladeshi payment (bKash/Nagad)";
-    if (methodId !== "uddokta") return screen(chatId, cq.message?.message_id, "সঠিক payment method নির্বাচন করুন।");
-    if (!(amount >= 50 && amount <= 100000)) return screen(chatId, cq.message?.message_id, "সঠিক amount নির্বাচন করুন।");
-    
-    return startTelegramPayment(chatId, user, amount, method, cq.message?.message_id);
+    return showFundAmounts(chatId, user, "", cq.message?.message_id);
   }
     if (kind === "cat" && id) return showCategoryProducts(chatId, id, cq.message?.message_id);
   if (kind === "p" && id) {
