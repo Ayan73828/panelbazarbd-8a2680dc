@@ -239,7 +239,7 @@ function BulkImageDialog({ products, onClose, onSaved }: { products: P[]; onClos
     });
     if (!w.Tesseract) throw new Error("OCR engine is unavailable"); return w.Tesseract;
   };
-  const normalize = (value: string) => value.toLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().replace(/\\s+/g, " ");
+  const normalize = (value: string) => value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
   const editSimilarity = (a: string, b: string) => {
     if (!a || !b) return 0;
     if (a === b) return 1;
@@ -254,7 +254,7 @@ function BulkImageDialog({ products, onClose, onSaved }: { products: P[]; onClos
   };
   const matchProduct = (text: string, filename = "") => {
     const ocr = normalize(text);
-    const fileText = normalize(filename.replace(/\\.[^.]+$/, ""));
+    const fileText = normalize(filename.replace(/\.[^.]+$/, ""));
     const combined = [ocr, fileText].filter(Boolean).join(" ");
     if (!combined) return "";
     const candidates = products.map((p) => {
