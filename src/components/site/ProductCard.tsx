@@ -87,7 +87,7 @@ export function ProductCard({
 
         <div className="flex items-end gap-2">
           <span className="text-base font-black leading-tight tracking-tight text-primary sm:text-xl">
-            {money(displayPrice, currency)}
+            {Number(product.price) <= 0 ? "Price not set" : money(displayPrice, currency)}
           </span>
           {hasDiscount && (
             <span className="text-xs leading-tight text-muted-foreground line-through">
@@ -101,7 +101,7 @@ export function ProductCard({
         )}
 
         <div className="mt-2 flex gap-2 border-t border-border/60 pt-3 [&_button]:min-h-10">
-          {maintenance ? <Button size="sm" className="flex-1 rounded-full" disabled>Maintenance</Button> : <Button asChild size="sm" className="flex-1 rounded-full">
+          {maintenance ? <Button size="sm" className="flex-1 rounded-full" disabled>Maintenance</Button> : Number(product.price) <= 0 ? <Button size="sm" className="flex-1 rounded-full" disabled>Price not set</Button> : <Button asChild size="sm" className="flex-1 rounded-full">
             <Link to="/products/$slug" params={{ slug: product.slug }} search={{ buy: "1" }}>
               <ShoppingCart className="mr-1 h-3.5 w-3.5" /> Buy Now
             </Link>
