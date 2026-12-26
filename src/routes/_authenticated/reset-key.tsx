@@ -101,7 +101,7 @@ function ResetKeyPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-5 p-4 pb-28">
       <div className="flex items-center justify-between gap-2"><Button type="button" variant="outline" size="sm" onClick={() => window.history.back()}><ArrowLeft className="mr-2 h-4 w-4" /> Back</Button><Button asChild variant="ghost" size="sm"><Link to="/"><Home className="mr-2 h-4 w-4" /> Home</Link></Button></div>
-      <PageHeader title="Reset Key" description="Select a hack, enter the customer's key, then check or reset it." />
+      <PageHeader title="Reset Devices" description="Select a hack, enter the customer's key, then check or reset its device binding." />
       <div className="panel space-y-3 p-4">
         <div className="flex items-center gap-2 font-semibold"><LockKeyhole className="h-5 w-5 text-primary" /> Select hack</div>
         <select aria-label="Select hack" className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm" value={providerId} disabled={loadingProviders || providerOptions.length === 0} onChange={(e) => setProviderId(e.target.value)}>
