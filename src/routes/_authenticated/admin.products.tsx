@@ -30,6 +30,7 @@ function AdminProducts() {
   const { settings } = useSettings();
   const invalidate = useInvalidateAll();
   const [edit, setEdit] = useState<P | null>(null);
+  const [bulkImagesOpen, setBulkImagesOpen] = useState(false);
   const [search, setSearch] = useState("");
   const runSupplierSync = useServerFn(adminRunSupplierSync);
   const [syncingSupplier, setSyncingSupplier] = useState(false);
@@ -65,7 +66,7 @@ function AdminProducts() {
 
   return (
     <div>
-      <AdminHeader title="Products" description="Add, edit and organise everything you sell." action={<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={syncingSupplier} onClick={() => void syncSupplier()}><RefreshCw className={`mr-1 h-4 w-4 ${syncingSupplier ? "animate-spin" : ""}`} /> {syncingSupplier ? "Syncing…" : "Sync Supplier"}</Button><Button onClick={() => setEdit({ ...blank })}><Plus className="mr-1 h-4 w-4" /> Add product</Button></div>} />
+      <AdminHeader title="Products" description="Add, edit and organise everything you sell." action={<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={syncingSupplier} onClick={() => void syncSupplier()}><RefreshCw className={`mr-1 h-4 w-4 ${syncingSupplier ? "animate-spin" : ""}`} /> {syncingSupplier ? "Syncing…" : "Sync Supplier"}</Button><Button variant="outline" onClick={() => setBulkImagesOpen(true)}>Bulk Image Upload</Button><Button onClick={() => setEdit({ ...blank })}><Plus className="mr-1 h-4 w-4" /> Add product</Button></div>} />
       <Input placeholder="Search products…" className="mb-4 max-w-sm" value={search} onChange={(e) => setSearch(e.target.value)} />
       <Loadable q={q}>
         {list.length === 0 ? <EmptyState title="No products" description="Add your first product to start selling." /> : (
@@ -95,6 +96,7 @@ function AdminProducts() {
         )}
       </Loadable>
       {edit && <ProductDialog value={edit} cats={cats.data ?? []} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); invalidate(); }} />}
+      {bulkImagesOpen && <BulkImageDialog products={q.data ?? []} onClose={() => setBulkImagesOpen(false)} onSaved={() => { setBulkImagesOpen(false); invalidate(); }} />}
     </div>
   );
 }
@@ -217,6 +219,94 @@ function ProductDialog({ value, cats, onClose, onSaved }: { value: P; cats: P[];
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button onClick={save} disabled={saving || uploadingPhoto || uploadingVideo}>{saving ? "Saving…" : "Save product"}</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+
+function BulkImageDialog({ products, onClose, onSaved }: { products: P[]; onClose: () => void; onSaved: () => void }) {
+  const [items, setItems] = useState<{ file: File; productId: string }[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState("");
+  const addFiles = (files: FileList | null) => {
+    if (!files) return;
+    const next: { file: File; productId: string }[] = [];
+    for (const file of Array.from(files)) {
+      if (!["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"].includes(file.type)) {
+        toast.error(`${file.name}: unsupported image format`);
+        continue;
+      }
+      if (file.size > 8 * 1024 * 1024) {
+        toast.error(`${file.name}: image must be 8 MB or smaller`);
+        continue;
+      }
+      next.push({ file, productId: "" });
+    }
+    setItems((current) => [...current, ...next]);
+  };
+  const updateProduct = (index: number, productId: string) => {
+    setItems((current) => current.map((item, i) => i === index ? { ...item, productId } : item));
+  };
+  const uploadAll = async () => {
+    if (!items.length) { toast.error("Choose images first"); return; }
+    if (items.some((item) => !item.productId)) { toast.error("Select a product for every image"); return; }
+    if (new Set(items.map((item) => item.productId)).size !== items.length) { toast.error("Choose a different product for each image"); return; }
+    setUploading(true);
+    let completed = 0;
+    const failures: string[] = [];
+    for (const item of items) {
+      const product = products.find((p) => p.id === item.productId);
+      if (!product) { failures.push(item.file.name); continue; }
+      setProgress(`Uploading ${completed + 1} of ${items.length}: ${product.name}`);
+      try {
+        const extension = item.file.name.split(".").pop()?.toLowerCase() || "jpg";
+        const path = `products/${product.id}/${Date.now()}-${crypto.randomUUID()}.${extension}`;
+        const { data, error } = await db.storage.from("product-images").upload(path, item.file, {
+          cacheControl: "31536000", contentType: item.file.type, upsert: false,
+        });
+        if (error) throw error;
+        const { data: publicData } = db.storage.from("product-images").getPublicUrl(data.path);
+        const { error: updateError } = await db.from("products").update({ image_url: publicData.publicUrl }).eq("id", product.id);
+        if (updateError) throw updateError;
+        completed += 1;
+      } catch (error) {
+        failures.push(`${item.file.name} (${errMsg(error)})`);
+      }
+    }
+    setUploading(false);
+    setProgress("");
+    if (failures.length) {
+      toast.error(`Uploaded ${completed}; failed ${failures.length}: ${failures.slice(0, 2).join(", ")}`);
+    } else {
+      toast.success(`Successfully uploaded ${completed} product images`);
+      onSaved();
+    }
+    if (completed > 0) onSaved();
+  };
+  return (
+    <Dialog open onOpenChange={(open) => !open && !uploading && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader><DialogTitle>Bulk Image Upload</DialogTitle></DialogHeader>
+        <p className="text-sm text-muted-foreground">Select multiple photos from your phone gallery, then assign each photo to a product. JPG, PNG, WEBP, GIF or AVIF · max 8 MB per image.</p>
+        <Input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif" disabled={uploading} onChange={(e) => { addFiles(e.target.files); e.currentTarget.value = ""; }} />
+        {items.length > 0 && <div className="grid gap-2">
+          {items.map((item, index) => (
+            <div key={`${item.file.name}-${index}`} className="flex flex-wrap items-center gap-2 rounded-lg border p-2">
+              <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{item.file.name}</p><p className="text-xs text-muted-foreground">{(item.file.size / 1024 / 1024).toFixed(2)} MB</p></div>
+              <select className="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm" value={item.productId} disabled={uploading} onChange={(e) => updateProduct(index, e.target.value)}>
+                <option value="">Select product…</option>
+                {products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
+              </select>
+              <Button type="button" size="sm" variant="ghost" disabled={uploading} onClick={() => setItems((current) => current.filter((_, i) => i !== index))}>Remove</Button>
+            </div>
+          ))}
+        </div>}
+        {progress && <p className="text-xs text-muted-foreground">{progress}</p>}
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="secondary" disabled={uploading} onClick={onClose}>Cancel</Button>
+          <Button disabled={uploading || items.length === 0} onClick={() => void uploadAll()}>{uploading ? "Uploading…" : `Upload ${items.length} image(s)`}</Button>
         </div>
       </DialogContent>
     </Dialog>
