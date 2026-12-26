@@ -9,7 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 type DepositRequest = { id: string; status: string; created_at: string };
 
 export function AddFund({ initialAmount, indianPaymentLink }: { initialAmount?: number; autoStart?: boolean; indianPaymentLink?: string }) {
-  const { profileLoading } = useAuth();
+  const { profile, profileLoading } = useAuth();
   const [method, setMethod] = useState<"bkash" | "nagad">("bkash");
   const [amount, setAmount] = useState(initialAmount ? String(Math.max(50, Math.ceil(initialAmount))) : "");
   const [trx, setTrx] = useState("");
@@ -19,7 +19,8 @@ export function AddFund({ initialAmount, indianPaymentLink }: { initialAmount?: 
   const [now, setNow] = useState(Date.now());
 
   const loadRequest = async () => {
-    const query = (supabase as any).from("payments").select("id,status,created_at");
+    if (!profile?.id) { setPendingLoading(false); return; }
+    const query = (supabase as any).from("payments").select("id,status,created_at").eq("user_id", profile.id);
     const result = pending
       ? await query.eq("id", pending.id).maybeSingle()
       : await query.eq("status", "pending").in("method", ["bkash", "nagad"]).order("created_at", { ascending: false }).limit(1).maybeSingle();
@@ -41,7 +42,7 @@ export function AddFund({ initialAmount, indianPaymentLink }: { initialAmount?: 
     const poll = window.setInterval(() => void loadRequest(), 7000);
     const clock = window.setInterval(() => setNow(Date.now()), 1000);
     return () => { window.clearInterval(poll); window.clearInterval(clock); };
-  }, [pending?.id]);
+  }, [pending?.id, profile?.id]);
 
   const submit = async () => {
     if (profileLoading || busy || pendingLoading || pending?.status === "pending") return;
