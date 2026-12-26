@@ -26,9 +26,12 @@ const rowsOf = (v: unknown, depth = 0): Row[] => {
 };
 const stateOf = (r: Row) => {
   const s = str(r.status ?? r.product_status ?? r.availability).toLowerCase();
-  if (r.maintenance === true || r.maintenance === 1 || r.is_maintenance === true || r.is_maintenance === 1 || ["1", "true", "yes"].includes(str(r.maintenance ?? r.is_maintenance ?? r.maintenance_status).toLowerCase()) || s.includes("maintenance")) return "maintenance";
-  if (["out_of_stock", "out of stock", "sold_out", "unavailable"].includes(s)) return "out_of_stock";
-  if (["active", "available", "in_stock", "in stock", "running"].includes(s) || r.maintenance === false || r.maintenance === 0 || r.maintenance === "0") return "active";
+  const maintenance = str(r.maintenance ?? r.is_maintenance ?? r.maintenance_status).toLowerCase();
+  if (["1", "true", "yes", "maintenance", "under_maintenance", "under maintenance"].includes(maintenance) || s.includes("maintenance")) return "maintenance";
+  if (["out_of_stock", "out of stock", "sold_out", "unavailable", "not available"].includes(s)) return "out_of_stock";
+  const stock = Number(r.stock ?? r.available_stock ?? r.quantity ?? r.available);
+  if (Number.isFinite(stock) && stock <= 0) return "out_of_stock";
+  if (["active", "available", "in_stock", "in stock", "running"].includes(s) || ["0", "false", "no"].includes(maintenance)) return "active";
   return "unknown";
 };
 const priceValue = (r: Row, keys: string[]) => {
