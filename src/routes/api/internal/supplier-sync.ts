@@ -23,6 +23,16 @@ const stateOf = (r: Row) => {
   if (["active", "available", "in_stock", "in stock", "running"].includes(s) || r.maintenance === false || r.maintenance === 0 || r.maintenance === "0") return "active";
   return "unknown";
 };
+const priceValue = (r: Row, keys: string[]) => {
+  for (const key of keys) {
+    const value = r[key];
+    if (value !== null && value !== undefined && value !== "") {
+      const n = Number(value);
+      if (Number.isFinite(n) && n >= 0) return n;
+    }
+  }
+  return null;
+};
 const numStock = (r: Row) => {
   const n = Number(r.stock ?? r.available_stock ?? r.quantity ?? r.available);
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
@@ -31,7 +41,7 @@ async function supplier(action: string, apiKey: string) {
   const body = new URLSearchParams({ api_key: apiKey, action });
   const response = await fetch("https://adminpanels.to/api/reseller_v1.php", {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    headers: { "Content-Type": "application/x-www-form-urlencoded", "x-master-key": apiKey },
     body,
     signal: AbortSignal.timeout(40_000),
   });
@@ -55,7 +65,7 @@ async function db(url: string, key: string, path: string, init?: RequestInit) {
   return response.json();
 }
 const categoryFor = (r: Row, categories: Row[]) => {
-  const name = (str(r.name) + " " + str(r.device_type) + " " + str(r.game_name) + " " + str(r.platform)).toLowerCase();
+  const name = (str(r.name) + " " + str(r.device_type) + " " + str(r.game_name) + " " + str(r.platform) + " " + str(r.category) + " " + str(r.category_name)).toLowerCase();
   const pick = (q: string) => categories.find((c) => str(c.name).toLowerCase() === q.toLowerCase())?.id ?? null;
   if (/\bios\b|iphone|ipad/.test(name)) return pick("iOS");
   if (/windows|pc\b|computer/.test(name)) return pick("Windows");
@@ -77,7 +87,21 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
       const merged = new Map<string, Row>();
       for (const r of [...rowsOf(catalog), ...rowsOf(scan)]) {
         const pid = pidOf(r);
-        if (pid) merged.set(pid, { ...(merged.get(pid) ?? {}), ...r });
+        if (!pid) continue;
+        const previous = merged.get(pid) ?? {};
+        const next: Row = { ...previous, ...r };
+        const previousDurations = Array.isArray(previous.durations) ? previous.durations : Array.isArray(previous.packages) ? previous.packages : [];
+        const nextDurations = Array.isArray(r.durations) ? r.durations : Array.isArray(r.packages) ? r.packages : [];
+        if (previousDurations.length || nextDurations.length) {
+          const byDuration = new Map<string, Row>();
+          for (const variant of [...previousDurations, ...nextDurations] as Row[]) {
+            const duration = durationOf(variant).toLowerCase();
+            if (duration) byDuration.set(duration, { ...(byDuration.get(duration) ?? {}), ...variant });
+          }
+          next.durations = [...byDuration.values()];
+          delete next.packages;
+        }
+        merged.set(pid, next);
       }
       if (!merged.size) throw new Error("Supplier catalogue is empty or returned no product IDs");
       const [products, packages, categories] = await Promise.all([
@@ -97,9 +121,8 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         const state = stateOf(supplierProduct);
         if (state === "maintenance") maintenanceCount++;
         const categoryId = categoryFor(supplierProduct, catRows);
-        const productMatch = existingProducts.find((p) => str(p.provider_product_id) === pid && str(p.name).toLowerCase() === name.toLowerCase())
-          ?? existingProducts.find((p) => str(p.provider_product_id) === pid)
-          ?? existingProducts.find((p) => str(p.name).toLowerCase() === name.toLowerCase());
+        const productMatch = existingProducts.find((p) => p.provider_auto_api === true && str(p.provider_product_id) === pid)
+          ?? existingProducts.find((p) => p.provider_auto_api === true && str(p.provider_name).toLowerCase() === "adminpanels.to" && str(p.name).toLowerCase() === name.toLowerCase());
         const image = str(supplierProduct.image ?? supplierProduct.image_url);
         const video = str(supplierProduct.video_link ?? supplierProduct.links?.video_link ?? supplierProduct.video_file);
         const setup = str(supplierProduct.setup_video_link ?? supplierProduct.links?.setup_video_link);
@@ -142,6 +165,12 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
             product_id: productId, name: duration, duration, provider_product_id: pid,
             provider_duration: duration, provider_auto_api: true, provider_status: variantState, is_active: true,
           };
+          const supplierUserPrice = priceValue(variant, ["user_price", "userPrice", "price_user", "user", "price", "amount"]);
+          const supplierResellerPrice = priceValue(variant, ["reseller_price", "resellerPrice", "price_reseller", "reseller"]);
+          const supplierProPrice = priceValue(variant, ["pro_price", "proPrice", "price_pro", "pro"]);
+          if (supplierUserPrice !== null) patch.supplier_user_price = supplierUserPrice;
+          if (supplierResellerPrice !== null) patch.supplier_reseller_price = supplierResellerPrice;
+          if (supplierProPrice !== null) patch.supplier_pro_price = supplierProPrice;
           if (stock !== null) patch.provider_stock = stock;
           if (existing) {
             await db(url, serviceKey, "product_packages?id=eq." + encodeURIComponent(existing.id), { method: "PATCH", body: JSON.stringify(patch) });
@@ -155,19 +184,19 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           }
         }
         if (variants.length) {
-          for (const old of existingPackages.filter((p) => p.product_id === productId && p.provider_product_id === pid && !matchedPackageIds.has(p.id) && !variants.some((v: Row) => durationOf(v).toLowerCase() === str(p.provider_duration || p.duration).toLowerCase()))) {
+          for (const old of existingPackages.filter((p) => p.product_id === productId && p.provider_auto_api === true && p.provider_product_id === pid && !matchedPackageIds.has(p.id) && !variants.some((v: Row) => durationOf(v).toLowerCase() === str(p.provider_duration || p.duration).toLowerCase()))) {
             await db(url, serviceKey, "product_packages?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ is_active: false, provider_status: "unavailable" }) });
           }
         }
       }
-      for (const old of existingProducts.filter((p) => p.provider_product_id && !livePids.has(str(p.provider_product_id)) && p.is_active)) {
+      for (const old of existingProducts.filter((p) => p.provider_auto_api === true && ["adminpanels.to", "banti bhaiya"].includes(str(p.provider_name).toLowerCase()) && p.provider_product_id && !livePids.has(str(p.provider_product_id)) && p.is_active)) {
         await db(url, serviceKey, "products?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ is_active: false, provider_status: "unavailable" }) });
         disabledProducts++;
       }
       return Response.json({
         ok: true, supplierProducts: merged.size, addedProducts, updatedProducts, addedPackages, updatedPackages,
         disabledProducts, maintenance: maintenanceCount, retailPricesChanged: false,
-        supplierPricesImported: false, mediaAndLinksImported: true,
+        supplierPricesImported: true, mediaAndLinksImported: true,
       });
     } catch (e) {
       console.error("Supplier sync failed", e);
