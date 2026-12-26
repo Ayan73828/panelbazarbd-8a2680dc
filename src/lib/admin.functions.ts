@@ -277,6 +277,27 @@ export const adminSendSupportEmailAll = createServerFn({ method: "POST" })
   });
 
 
+export const adminRunSupplierSync = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertAdmin(context);
+    const apiKey = process.env["RESELLER_API_KEY"];
+    if (!apiKey) throw new Error("RESELLER_API_KEY is not configured on the website server");
+    const baseUrl = process.env["RENDER_EXTERNAL_URL"] || "https://panelbazarbd.shop";
+    const response = await fetch(new URL("/api/internal/supplier-sync", baseUrl), {
+      method: "POST",
+      headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
+      body: "{}",
+      signal: AbortSignal.timeout(60_000),
+    });
+    const result = await response.json().catch(() => ({})) as Record<string, unknown>;
+    if (!response.ok || result.ok !== true) {
+      throw new Error(String(result.error ?? "Supplier sync failed"));
+    }
+    return result;
+  });
+
+
 export const supplierResetKeyAction = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({
