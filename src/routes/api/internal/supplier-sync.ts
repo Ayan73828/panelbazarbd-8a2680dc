@@ -76,7 +76,7 @@ const mediaUrls = (...values: unknown[]): string[] => {
     if (Array.isArray(value)) { for (const item of value) visit(item, depth + 1); return; }
     if (typeof value === "object") {
       const row = value as Row;
-      for (const key of ["url", "src", "link", "image", "image_url", "image_link", "thumbnail", "photo", "video", "video_url", "video_link"]) {
+      for (const key of ["url", "src", "link", "image", "image_url", "imageUrl", "image_link", "imageLink", "image_src", "thumbnail", "thumbnail_url", "photo", "photo_url", "video", "video_url", "videoUrl", "video_link", "videoLink", "video_src", "video_file", "videoFile", "preview_video", "previewVideo", "demo_video", "demoVideo", "youtube_url", "youtubeUrl"]) {
         if (row[key] != null) visit(row[key], depth + 1);
       }
     }
@@ -254,7 +254,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           const slug = existingProducts.some((p) => p.slug === baseSlug) ? baseSlug + "-" + pid : baseSlug;
           await db(url, serviceKey, "products", { method: "POST", body: JSON.stringify({
             ...productPatch, slug, short_description: str(supplierProduct.description) || null,
-            features: [], images: image ? [image] : [], price: productPatch.price ?? 0, discount_price: null, stock: 0,
+            features: [], images: Array.isArray(productPatch.images) ? productPatch.images : [], price: productPatch.price ?? 0, discount_price: null, stock: 0,
             status: "out_of_stock", is_featured: false, is_best_seller: false, is_demo: false, is_verified: false,
             sort_order: existingProducts.length + addedProducts + 1,
           }) });
