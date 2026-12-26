@@ -203,7 +203,7 @@ function ProductDetail() {
                 <div className="flex h-full items-center justify-center text-muted-foreground"><ImageIcon className="h-10 w-10" /></div>
               )}
             </div>
-            {videoSrc && <p className="mt-2 text-xs text-muted-foreground">Product video · Photos below</p>}
+            {videoSrc && <p className="mt-2 text-xs text-muted-foreground">Product video</p>}
             {images.length > 0 && (
               <div className="mt-3 flex gap-2 overflow-x-auto">
                 {images.map((src, i) => (
