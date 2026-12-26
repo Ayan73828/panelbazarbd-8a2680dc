@@ -2,7 +2,7 @@ import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-ro
 import { queryOptions, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, CheckCircle2, ImageIcon, ShoppingCart } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ExternalLink, ImageIcon, ShoppingCart } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { ProductCard, type ProductRow } from "@/components/site/ProductCard";
@@ -23,9 +23,11 @@ const productQuery = (slug: string) =>
   queryOptions({
     queryKey: ["product", slug],
     queryFn: async () => {
+      // Fetch the product independently of the optional category relationship.
+      // A missing/renamed FK relationship must not prevent Buy Now from opening.
       const { data, error } = await supabase
         .from("products")
-        .select("*, categories(id,name,slug)")
+        .select("*")
         .eq("slug", slug)
         .eq("is_active", true)
         .maybeSingle();
@@ -177,7 +179,7 @@ function ProductDetail() {
   const campaignPercent = campaignActive ? Number(settings.global_discount_percent) : 0;
   const discounted = (price: number) => campaignPercent ? Math.round(price * (100 - campaignPercent)) / 100 : price;
   const hasDiscount = (!!p.discount_price && Number(p.discount_price) > 0) || campaignActive;
-  const cat = p.categories as { name: string; slug: string } | null;
+  const cat = null as { name: string; slug: string } | null;
   const hasPackages = packages.length > 0;
   const maintenance = ["maintenance", "under_maintenance", "under maintenance"].includes(String((p as any).provider_status ?? "").trim().toLowerCase());
 
@@ -233,6 +235,7 @@ function ProductDetail() {
                 {maintenance ? <Button size="lg" className="h-12 w-full rounded-full" disabled>Maintenance</Button> : <Button size="lg" className="h-12 w-full rounded-full" onClick={() => { setOpen(true); }} >
                   <ShoppingCart className="mr-2 h-4 w-4" /> {pkgs.isLoading ? "Loading options…" : "Buy Now"}
                 </Button>}
+                {p.setup_tutorial_url && <a href={/^https?:\/\//i.test(p.setup_tutorial_url) ? p.setup_tutorial_url : `https://${p.setup_tutorial_url}`} target="_blank" rel="noreferrer" className="flex w-full items-center justify-center gap-1 rounded-lg border border-primary/20 bg-primary/5 py-2 text-xs font-semibold text-primary">📖 Setup Tutorial <ExternalLink className="h-3 w-3" /></a>}
               </div>
             ) : (
               <>
@@ -243,6 +246,7 @@ function ProductDetail() {
                 {maintenance ? <Button size="lg" className="h-12 w-full rounded-full" disabled>Maintenance</Button> : <Button size="lg" className="h-12 w-full rounded-full" onClick={() => setOpen(true)}>
                   <ShoppingCart className="mr-2 h-4 w-4" /> Buy Now
                 </Button>}
+                {p.setup_tutorial_url && <a href={/^https?:\/\//i.test(p.setup_tutorial_url) ? p.setup_tutorial_url : `https://${p.setup_tutorial_url}`} target="_blank" rel="noreferrer" className="flex w-full items-center justify-center gap-1 rounded-lg border border-primary/20 bg-primary/5 py-2 text-xs font-semibold text-primary">📖 Setup Tutorial <ExternalLink className="h-3 w-3" /></a>}
               </>
             )}
             {p.features?.length > 0 && (
@@ -276,6 +280,7 @@ function ProductDetail() {
         open={open && !maintenance}
         onOpenChange={setOpen}
         product={{ id: p.id, name: p.name, slug: p.slug, unit: effectivePrice(p), stock: p.stock }}
+        tutorialUrl={typeof p.setup_tutorial_url === "string" ? p.setup_tutorial_url : null}
         packages={packages}
         packagesLoading={pkgs.isLoading}
         packagesError={!!pkgs.error}
@@ -287,7 +292,7 @@ function ProductDetail() {
 
 type Pkg = { id: string; name: string; duration: string; price: number; pro_reseller_price?: number | null; available: number; provider_auto_api?: boolean; provider_product_id?: string | null; provider_duration?: string | null; provider_status?: string | null; provider_stock?: number | null };
 
-function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, packagesError, onRetryPackages }: { open: boolean; onOpenChange: (v: boolean) => void; product: { id: string; name: string; unit: number; slug: string; stock: number }; packages: Pkg[]; packagesLoading: boolean; packagesError: boolean; onRetryPackages: () => void }) {
+function BuyDialog({ open, onOpenChange, product, tutorialUrl, packages, packagesLoading, packagesError, onRetryPackages }: { open: boolean; onOpenChange: (v: boolean) => void; product: { id: string; name: string; unit: number; slug: string; stock: number }; tutorialUrl: string | null; packages: Pkg[]; packagesLoading: boolean; packagesError: boolean; onRetryPackages: () => void }) {
   const { user, profile, refresh } = useAuth();
   const { settings } = useSettings();
   const cur = settings.currency_symbol;
@@ -495,7 +500,13 @@ function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, pac
     <>
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md">
-        <DialogHeader><DialogTitle className="truncate">{product.name}</DialogTitle></DialogHeader>
+        <DialogHeader>
+          <DialogTitle className="truncate">{product.name}</DialogTitle>
+          {tutorialUrl && (() => {
+            const href = /^https?:\/\//i.test(tutorialUrl) ? tutorialUrl : `https://${tutorialUrl}`;
+            return <a href={href} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary">📖 Setup Tutorial <ExternalLink className="h-3 w-3" /></a>;
+          })()}
+        </DialogHeader>
         {!user ? (
           <div className="space-y-4 text-sm">
             <div className="flex gap-2">
