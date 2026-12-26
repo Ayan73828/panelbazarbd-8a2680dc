@@ -20,8 +20,9 @@ function ResellerDashboard() {
   const [verifyBusy, setVerifyBusy] = useState(false);
   const proActive = !!profile?.is_pro_reseller;
   const balance = Number(profile?.balance ?? 0);
+  const displayedBalance = Number(status?.balance ?? balance);
   const currency = settings.currency_symbol || "৳";
-  const short = Math.max(0, 500 - balance);
+  const short = Math.max(0, 500 - displayedBalance);
 
   async function loadStatus() {
     const { data, error } = await (supabase as any).rpc("get_pro_reseller_activation_status");
@@ -73,7 +74,7 @@ function ResellerDashboard() {
           <div className="rounded-xl bg-primary/10 p-3 text-primary"><Wallet className="h-6 w-6" /></div>
           <div className="min-w-0 flex-1">
             <p className="text-xs text-muted-foreground">Current Wallet</p>
-            <p className="text-xl font-bold">{money(balance, currency)}</p>
+            <p className="text-xl font-bold">{money(displayedBalance, currency)}</p>
           </div>
         </div>
         {proActive ? (
@@ -91,10 +92,10 @@ function ResellerDashboard() {
             <p className="text-sm text-muted-foreground">Wallet-এ কমপক্ষে ৳৫০০ Balance রাখুন। Verify করলে একবারই ৳১০০ Activation Fee কাটা হবে এবং ঠিক ৳৪০০ অবশিষ্ট থাকবে (যদি Wallet-এ ৳৫০০ থাকে)।</p>
             <div className="grid grid-cols-3 gap-2 text-center text-xs">
               <div className="rounded-lg bg-background p-2"><p className="text-muted-foreground">Required</p><p className="mt-1 font-bold">৳৫০০</p></div>
-              <div className="rounded-lg bg-background p-2"><p className="text-muted-foreground">Wallet Balance</p><p className="mt-1 font-bold">{money(balance, currency)}</p></div>
+              <div className="rounded-lg bg-background p-2"><p className="text-muted-foreground">Wallet Balance</p><p className="mt-1 font-bold">{money(displayedBalance, currency)}</p></div>
               <div className="rounded-lg bg-background p-2"><p className="text-muted-foreground">Still Needed</p><p className="mt-1 font-bold text-destructive">{money(short, currency)}</p></div>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, balance / 5)}%` }} /></div>
+            <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, displayedBalance / 5)}%` }} /></div>
             <div className="rounded-lg bg-background p-3 text-sm">
               <div className="flex justify-between"><span className="text-muted-foreground">One-time activation fee</span><strong>৳১০০</strong></div>
               <div className="mt-1 flex justify-between"><span className="text-muted-foreground">Balance after verify (at ৳৫০০)</span><strong>৳৪০০</strong></div>
@@ -102,7 +103,7 @@ function ResellerDashboard() {
             {short > 0 && <p className="text-sm font-medium text-destructive">আরও {money(short, currency)} Wallet-এ যোগ করুন।</p>}
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button asChild variant="outline" className="flex-1"><Link to="/dashboard/wallet">Add Balance</Link></Button>
-              <Button className="flex-1" disabled={verifyBusy || loading || balance < 500} onClick={() => void verify()}>
+              <Button className="flex-1" disabled={verifyBusy || loading || displayedBalance < 500} onClick={() => void verify()}>
                 {verifyBusy ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Verifying…</> : "Verify & Activate Pro"}
               </Button>
             </div>
