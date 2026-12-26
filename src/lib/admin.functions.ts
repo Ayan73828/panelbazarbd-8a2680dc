@@ -278,6 +278,28 @@ export const adminSendSupportEmailAll = createServerFn({ method: "POST" })
   });
 
 
+export const adminSyncTelegramCatalog = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const version = String(Date.now());
+    const [{ count: products, error: productsError }, { count: categories, error: categoriesError }, { count: packages, error: packagesError }] = await Promise.all([
+      supabaseAdmin.from("products").select("id", { count: "exact", head: true }).eq("is_active", true),
+      supabaseAdmin.from("categories").select("id", { count: "exact", head: true }).eq("is_active", true),
+      supabaseAdmin.from("product_packages").select("id", { count: "exact", head: true }).eq("is_active", true),
+    ]);
+    if (productsError) throw new Error("Could not count active products: " + productsError.message);
+    if (categoriesError) throw new Error("Could not count active categories: " + categoriesError.message);
+    if (packagesError) throw new Error("Could not count active packages: " + packagesError.message);
+    const { error } = await supabaseAdmin.from("site_settings").upsert(
+      { key: "telegram_catalog_sync_version", value: version },
+      { onConflict: "key" },
+    );
+    if (error) throw new Error("Could not publish Telegram catalog update: " + error.message);
+    return { ok: true, products: products ?? 0, categories: categories ?? 0, packages: packages ?? 0, syncedAt: new Date(Number(version)).toISOString() };
+  });
+
 export const adminRunSupplierSync = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
