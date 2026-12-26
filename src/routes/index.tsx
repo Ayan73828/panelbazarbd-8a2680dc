@@ -67,6 +67,7 @@ function HomePage() {
     const categoryName = (categoryNames.get(product.category_id ?? "") ?? "").toLowerCase();
     if (selectedCategory === "android") return categoryName.includes("android");
     if (selectedCategory === "ios") return categoryName === "ios" || categoryName.includes("ios iphone");
+    if (selectedCategory === "windows") return categoryName.includes("windows");
     return product.category_id === selectedCategory;
   });
 
@@ -83,10 +84,11 @@ function HomePage() {
             { id: "all", label: "All" },
             { id: "android", label: "Android" },
             { id: "ios", label: "iOS" },
+            { id: "windows", label: "Windows" },
           ].map((category) => (
             <button key={category.id} type="button" onClick={() => setSelectedCategory(category.id)} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition ${selectedCategory === category.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:border-primary/50"}`}>{category.label}</button>
           ))}
-          {(categories.data ?? []).filter((category) => !["ios", "android"].includes(category.name.toLowerCase())).map((category) => (
+          {(categories.data ?? []).filter((category) => !["ios", "android", "windows"].includes(category.name.toLowerCase())).map((category) => (
             <button key={category.id} type="button" onClick={() => setSelectedCategory(category.id)} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition ${selectedCategory === category.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:border-primary/50"}`}>{category.name}</button>
           ))}
         </div>
