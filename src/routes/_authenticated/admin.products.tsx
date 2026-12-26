@@ -259,9 +259,12 @@ function BulkImageDialog({ products, onClose, onSaved }: { products: P[]; onClos
     if (!combined) return "";
     const candidates = products.map((p) => {
       const name = normalize(String(p.name ?? ""));
+      const slug = normalize(String(p.slug ?? "").replace(/-/g, " "));
       if (!name || name.length < 3) return { id: p.id, score: 0 };
       const compactName = name.replace(/ /g, "");
       const compactText = combined.replace(/ /g, "");
+      // Prefer a unique slug match when multiple products share the same display name.
+      if (slug && slug.length >= 3 && (combined.includes(slug) || compactText.includes(slug.replace(/ /g, "")))) return { id: p.id, score: 1.15 };
       if (combined.includes(name) || compactText.includes(compactName)) return { id: p.id, score: 1 };
       const words = name.split(" ").filter((word: string) => word.length > 2);
       const hits = words.map((word: string) => {
@@ -299,8 +302,8 @@ function BulkImageDialog({ products, onClose, onSaved }: { products: P[]; onClos
         <Input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif" disabled={uploading || reading} onChange={(e) => { void addFiles(e.target.files); e.currentTarget.value = ""; }} />
         {items.length > 0 && <div className="grid gap-2">{items.map((item, index) => { const matched = products.find((product) => product.id === item.productId); return <div key={item.file.name + "-" + index} className="flex items-center gap-3 rounded-lg border p-2">
           <img src={URL.createObjectURL(item.file)} alt="" className="h-14 w-14 shrink-0 rounded-md object-contain bg-muted" />
-          <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{item.file.name}</p><p className="text-xs text-muted-foreground">{item.status === "reading" ? "Reading text from logo…" : matched ? "Matched: " + matched.name : item.status === "error" ? "Text reading failed" : item.ocrText ? "Text found: " + item.ocrText.slice(0, 90) : "No clear product name found"}</p>
-            {!matched && item.status !== "reading" && <select className="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={item.productId} disabled={uploading} onChange={(e) => updateProduct(item.file, e.target.value)}><option value="">Choose product only if needed…</option>{products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}</select>}</div>
+          <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{item.file.name}</p><p className="text-xs text-muted-foreground">{item.status === "reading" ? "Reading text from logo…" : matched ? "Matched: " + matched.name + " · " + (matched.slug || String(matched.id).slice(0, 8)) : item.status === "error" ? "Text reading failed" : item.ocrText ? "Text found: " + item.ocrText.slice(0, 90) : "No clear product name found"}</p>
+            {!matched && item.status !== "reading" && <select className="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={item.productId} disabled={uploading} onChange={(e) => updateProduct(item.file, e.target.value)}><option value="">Choose product only if needed…</option>{products.map((product) => <option key={product.id} value={product.id}>{product.name} · {product.slug || String(product.id).slice(0, 8)}</option>)}</select>}</div>
           <Button type="button" size="sm" variant="ghost" disabled={uploading || reading} onClick={() => setItems((current) => current.filter((_, i) => i !== index))}>Remove</Button></div>; })}</div>}
         {progress && <p className="text-xs text-muted-foreground">{progress}</p>}
         <div className="flex justify-end gap-2 pt-2"><Button variant="secondary" disabled={uploading || reading} onClick={onClose}>Cancel</Button><Button disabled={uploading || reading || items.length === 0 || items.some((item) => !item.productId)} onClick={() => void uploadAll()}>{uploading ? "Uploading…" : reading ? "Reading logo names…" : "Upload " + items.length + " matched logo(s)"}</Button></div>
