@@ -1031,8 +1031,8 @@ async function handleCallback(cq: any) {
       if (!Number.isInteger(providerId) || providerId < 1 || !key) return screen(chatId, cq.message?.message_id, "Provider বা customer key পাওয়া যায়নি। আবার শুরু করুন।");
       if (id === "reset" && String(chatId) !== String(ownerChatId ?? "")) {
         try {
-          const allowedToday = await reserveResetDeviceDailyUse(key);
-          if (!allowedToday) return screen(chatId, cq.message?.message_id, "⛔ এই Key আজ ২ বার Reset করা হয়েছে। একই Key আজ আর Reset করা যাবে না। বাংলাদেশ সময় রাত ১২টার পর Daily Limit আবার শুরু হবে।");
+          const allowedToday = await reserveResetDeviceDailyUse(String(user?.id ?? cq.from.id));
+          if (!allowedToday) return screen(chatId, cq.message?.message_id, "⛔ আপনার আজকের Reset Devices limit শেষ। সব Product ও Key মিলিয়ে দিনে সর্বোচ্চ ২ বার Reset করা যাবে। বাংলাদেশ সময় রাত ১২টায় limit আবার শুরু হবে।");
         } catch (error) {
           console.error("Telegram reset daily limit check failed", error);
           return screen(chatId, cq.message?.message_id, "❌ Daily reset limit যাচাই করা যায়নি। নিরাপত্তার জন্য Reset বন্ধ রাখা হয়েছে।");
