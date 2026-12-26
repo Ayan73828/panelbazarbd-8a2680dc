@@ -364,6 +364,7 @@ async function handleUpdateInternal(u: any) {
         [{ text: maintenanceOn ? "🟢 Turn Maintenance OFF" : "🛠️ Turn Maintenance ON", callback_data: maintenanceOn ? "adminmaintenance:off" : "adminmaintenance:on" }],
         [{ text: "🎟️ Create Redeem Code", callback_data: "adminredeem:create" }],
         [{ text: "🏷️ Create Discount Coupon", callback_data: "admincoupon:create" }],
+        [{ text: "👑 Reset Access User", callback_data: "resetaccess:menu" }],
         [{ text: "📱 Reset Devices", callback_data: "resetdevices:open" }],
       ],
     });
@@ -483,6 +484,32 @@ async function handleUpdateInternal(u: any) {
       if(error||!data?.code){console.error("Telegram coupon create failed",error);return send(chatId,"❌ Coupon তৈরি হয়নি। Code আগে থেকে থাকলে নতুন code দিন। /jan দিয়ে আবার চেষ্টা করুন।");}
       return send(chatId,"✅ <b>Discount Coupon তৈরি হয়েছে</b>\n\n🏷️ Code: <code>"+esc(data.code)+"</code>\n🎁 Discount: <b>"+(data.discount_type==="percent"?data.discount_value+"%":tk(Number(data.discount_value)))+"</b>\n🛒 Minimum order: "+tk(Number(data.min_order))+"\n🔢 Maximum uses: "+data.max_uses+"\n\nWebsite admin-এর Discount Coupons তালিকাতেও দেখা যাবে।");
     }
+  }
+
+
+  if (st.state === "admin_reset_access_add_chat" && text) {
+    if(String(chatId)!==String(ownerChatForAdmin)||!ownerChatForAdmin){await setState(chatId,"");return send(chatId,"অনুমতি নেই।");}
+    if(text==="/cancel"){await setState(chatId,"");return send(chatId,"বাতিল হয়েছে।");}
+    if(!/^\\d{5,20}$/.test(text.trim())) return send(chatId,"সঠিক Telegram Chat ID দিন (শুধু সংখ্যা)।");
+    await setState(chatId,"admin_reset_access_add_days",{target_chat_id:text.trim()});
+    return send(chatId,"কত দিনের Premium Access দেবেন? 1–3650 দিনের সংখ্যা লিখুন।");
+  }
+  if (st.state === "admin_reset_access_add_days" && text) {
+    if(String(chatId)!==String(ownerChatForAdmin)||!ownerChatForAdmin){await setState(chatId,"");return send(chatId,"অনুমতি নেই।");}
+    if(text==="/cancel"){await setState(chatId,"");return send(chatId,"বাতিল হয়েছে।");}
+    const days=Number(text.trim()); if(!Number.isInteger(days)||days<1||days>3650) return send(chatId,"১–৩৬৫০ দিনের পূর্ণসংখ্যা দিন।");
+    const target=String(st.data?.target_chat_id||""); const expires=new Date(Date.now()+days*86400000).toISOString(); const db=await admin();
+    const {error}=await db.from("reset_device_premium_users").upsert({telegram_chat_id:Number(target),expires_at:expires},{onConflict:"telegram_chat_id"});
+    await setState(chatId,""); if(error) return send(chatId,"Access যোগ হয়নি: "+esc(error.message));
+    await tg("sendMessage",{chat_id:Number(target),text:"👑 <b>Reset Devices Premium Access Activated</b>\nDuration: "+days+" day(s)\nExpires: "+new Date(expires).toLocaleString("en-GB",{timeZone:"Asia/Dhaka"}),parse_mode:"HTML"});
+    return send(chatId,"✅ Reset Access User যোগ হয়েছে।\nChat ID: <code>"+esc(target)+"</code>\nDuration: "+days+" day(s)");
+  }
+  if (st.state === "admin_reset_access_remove_chat" && text) {
+    if(String(chatId)!==String(ownerChatForAdmin)||!ownerChatForAdmin){await setState(chatId,"");return send(chatId,"অনুমতি নেই।");}
+    if(text==="/cancel"){await setState(chatId,"");return send(chatId,"বাতিল হয়েছে।");}
+    if(!/^\\d{5,20}$/.test(text.trim())) return send(chatId,"সঠিক Telegram Chat ID দিন।");
+    const db=await admin(); const {error}=await db.from("reset_device_premium_users").delete().eq("telegram_chat_id",Number(text.trim())); await setState(chatId,"");
+    return send(chatId,error?"Access remove হয়নি: "+esc(error.message):"✅ Reset Devices Premium access remove করা হয়েছে।");
   }
 
   if (st.state === "admin_redeem_amount" && text) {
@@ -1063,6 +1090,45 @@ async function handleCallback(cq: any) {
     return screen(chatId, cq.message?.message_id, telegramMaintenanceNotice());
   }
 
+
+  if (kind === "resetaccess") {
+    if (!ownerChatId || String(chatId) !== String(ownerChatId)) return screen(chatId, cq.message?.message_id, "শুধু Bot Admin এই অপশন ব্যবহার করতে পারবেন।");
+    const db = await admin();
+    if (id === "menu") return screen(chatId, cq.message?.message_id, "👑 <b>Reset Access User</b>\n\nReset Devices Premium access পরিচালনা করুন।", { inline_keyboard: [
+      [{ text: "➕ Add User", callback_data: "resetaccess:add" }],
+      [{ text: "➖ Remove User", callback_data: "resetaccess:remove" }],
+      [{ text: "⏳ Pending Requests", callback_data: "resetaccess:pending" }],
+      [{ text: "👥 Active Users", callback_data: "resetaccess:users" }],
+      [{ text: "⬅️ Admin Panel", callback_data: "resetaccess:back" }]
+    ]});
+    if (id === "back") return screen(chatId, cq.message?.message_id, "Admin Panel খুলতে /jan লিখুন।");
+    if (id === "add") { await setState(chatId, "admin_reset_access_add_chat"); return screen(chatId, cq.message?.message_id, "যে Telegram Chat ID-কে access দেবেন সেটি লিখুন।\n/cancel দিয়ে বাতিল করুন।"); }
+    if (id === "remove") { await setState(chatId, "admin_reset_access_remove_chat"); return screen(chatId, cq.message?.message_id, "যার access বন্ধ করবেন তার Telegram Chat ID লিখুন।\n/cancel দিয়ে বাতিল করুন।"); }
+    if (id === "pending") {
+      const {data,error}=await db.from("reset_device_requests").select("id,telegram_chat_id,telegram_username,first_name").eq("status","pending").order("requested_at").limit(20);
+      if(error) return screen(chatId,cq.message?.message_id,"Request load হয়নি: "+esc(error.message));
+      const rows=(data||[]).map((r:any)=>[{text:"👤 "+String(r.first_name||r.telegram_username||r.telegram_chat_id).slice(0,30)+" · "+r.telegram_chat_id,callback_data:"resetaccess:req_"+r.id}]);
+      rows.push([{text:"⬅️ Back",callback_data:"resetaccess:menu"}]);
+      return screen(chatId,cq.message?.message_id,"⏳ <b>Pending Requests</b>\nএকটি request নির্বাচন করুন:",{inline_keyboard:rows});
+    }
+    if (id === "users") {
+      const {data,error}=await db.from("reset_device_premium_users").select("telegram_chat_id,expires_at").gt("expires_at",new Date().toISOString()).order("expires_at").limit(30);
+      if(error) return screen(chatId,cq.message?.message_id,"User list load হয়নি: "+esc(error.message));
+      const lines=(data||[]).map((u:any)=>"• <code>"+esc(u.telegram_chat_id)+"</code> — "+esc(new Date(u.expires_at).toLocaleString("en-GB",{timeZone:"Asia/Dhaka"})));
+      return screen(chatId,cq.message?.message_id,"👥 <b>Active Reset Access Users</b>\n\n"+(lines.join("\n")||"কোনো Active User নেই।"),{inline_keyboard:[[{text:"➖ Remove User",callback_data:"resetaccess:remove"}],[{text:"⬅️ Back",callback_data:"resetaccess:menu"}]]});
+    }
+    if (id.startsWith("req_")) {
+      const requestId=id.slice(4);
+      const {data:r}=await db.from("reset_device_requests").select("id,telegram_chat_id,telegram_username,first_name").eq("id",requestId).eq("status","pending").maybeSingle();
+      if(!r) return screen(chatId,cq.message?.message_id,"Request পাওয়া যায়নি।");
+      return screen(chatId,cq.message?.message_id,"👤 <b>Reset Access Request</b>\nName: "+esc(r.first_name||"—")+"\nUsername: @"+esc(r.telegram_username||"—")+"\nChat ID: <code>"+esc(r.telegram_chat_id)+"</code>",{inline_keyboard:[
+        [{text:"1 Day",callback_data:"resetreq:approve_"+requestId+"_24"},{text:"7 Days",callback_data:"resetreq:approve_"+requestId+"_168"}],
+        [{text:"15 Days",callback_data:"resetreq:approve_"+requestId+"_360"},{text:"30 Days",callback_data:"resetreq:approve_"+requestId+"_720"}],
+        [{text:"❌ Reject",callback_data:"resetreq:reject_"+requestId}],
+        [{text:"⬅️ Pending Requests",callback_data:"resetaccess:pending"}]
+      ]});
+    }
+  }
   if (kind === "admincoupon") {
     if (!ownerChatId || String(chatId) !== String(ownerChatId)) return screen(chatId, cq.message?.message_id, "এই অপশনটি শুধু Bot Admin ব্যবহার করতে পারবেন।");
     if (id === "create") {
