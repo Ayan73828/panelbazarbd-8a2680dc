@@ -53,7 +53,7 @@ const bottomNav = [
 
 export function SiteLayout({ children }: { children: ReactNode }) {
   const { settings } = useSettings();
-  const { user, profile, isAdmin, loading: authLoading } = useAuth();
+  const { user, profile, isAdmin, isOwner, loading: authLoading } = useAuth();
   const checkResetKeyAccess = useServerFn(canCurrentUserUseResetKey);
   const [canUseResetKey, setCanUseResetKey] = useState(false);
   useEffect(() => {
