@@ -62,7 +62,7 @@ export function ProductCard({
       <Link to="/products/$slug" params={{ slug: product.slug }} className="block">
         <div className="relative aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-muted/70 via-surface-2 to-primary/10">
           {product.image_url && !imageFailed ? (
-            <img src={product.image_url} alt={product.name} loading="lazy" onError={() => setImageFailed(true)} className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.07]" />
+            <img referrerPolicy="no-referrer" src={product.image_url} alt={product.name} loading="lazy" onError={() => setImageFailed(true)} className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.07]" />
           ) : (!videoFailed && (directVideo || (hasSupplierVideo && !videoEmbedUrl))) ? (
             <video src={supplierVideoUrl} autoPlay muted loop playsInline preload="metadata" onError={() => setVideoFailed(true)} aria-label={product.name} className="h-full w-full object-cover" />
           ) : (!videoFailed && videoEmbedUrl) ? (
