@@ -118,7 +118,7 @@ function productVideoEmbed(url: string) {
     const parsed = new URL(url);
     if (parsed.hostname.includes("youtu.be")) return `https://www.youtube-nocookie.com/embed/${parsed.pathname.slice(1)}`;
     if (parsed.hostname.includes("youtube.com")) {
-      const id = parsed.searchParams.get("v") || parsed.pathname.match(/\\/(?:embed|shorts)\\/([^/?]+)/)?.[1];
+      const id = parsed.searchParams.get("v") || parsed.pathname.match(/\/(?:embed|shorts)\/([^/?]+)/)?.[1];
       return id ? `https://www.youtube-nocookie.com/embed/${id}` : null;
     }
   } catch { /* Ignore invalid video URLs. */ }
