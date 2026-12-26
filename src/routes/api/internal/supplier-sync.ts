@@ -220,7 +220,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           supplierProduct.video_file, supplierProduct.video_preview, supplierProduct.preview_video, supplierProduct.demo_video,
           supplierProduct.videos, supplierProduct.media?.videos, supplierProduct.links?.video_link, supplierProduct.links?.video,
         );
-        const video = videoCandidates.find((value) => { const host = new URL(value).hostname.toLowerCase(); return host !== "t.me" && !host.endsWith(".t.me"); })
+        const video = videoCandidates.find(isLikelyVideoUrl)
           ?? mediaUrls(supplierProduct.demo_url).find(isLikelyVideoUrl) ?? "";
         const setup = str(supplierProduct.setup_video_link ?? supplierProduct.tutorial_url ?? supplierProduct.setup_link ?? supplierProduct.links?.setup_video_link ?? supplierProduct.links?.tutorial ?? supplierProduct.setup_video ?? supplierProduct.guide_url);
         const updateLink = str(supplierProduct.link ?? supplierProduct.website ?? supplierProduct.download_url ?? supplierProduct.links?.link ?? supplierProduct.links?.download);
@@ -241,8 +241,10 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         if (!productMatch || Number(productMatch.price ?? 0) <= 0) productPatch.price = retailPriceCandidates.length ? Math.min(...retailPriceCandidates) : 0;
         const productStock = numStock(supplierProduct);
         if (productStock !== null) productPatch.provider_stock = productStock;
-        if (image) { productPatch.image_url = image; productPatch.images = imageUrls; }
-        if (video || str(supplierProduct.demo_url)) productPatch.demo_url = video || null;
+        // Prefer supplier video over photo. Explicitly clear stale media from previous syncs.
+        productPatch.demo_url = video || null;
+        productPatch.image_url = video ? null : image || null;
+        productPatch.images = video || !image ? [] : imageUrls;
         if (setup) productPatch.setup_tutorial_url = setup;
         if (updateLink) productPatch.tutorial_url = updateLink;
         if (str(supplierProduct.description)) productPatch.full_description = str(supplierProduct.description);
