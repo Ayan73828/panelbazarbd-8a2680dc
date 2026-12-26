@@ -46,7 +46,7 @@ function ResetKeyPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 p-4 pb-28">
-      <div className="flex items-center justify-between gap-2"><Button asChild variant="outline" size="sm"><Link to="/"><ArrowLeft className="mr-2 h-4 w-4" /> Back</Link></Button><Button asChild variant="ghost" size="sm"><Link to="/"><Home className="mr-2 h-4 w-4" /> Home</Link></Button></div>
+      <div className="flex items-center justify-between gap-2"><Button type="button" variant="outline" size="sm" onClick={() => window.history.back()}><ArrowLeft className="mr-2 h-4 w-4" /> Back</Button><Button asChild variant="ghost" size="sm"><Link to="/"><Home className="mr-2 h-4 w-4" /> Home</Link></Button></div>
       <PageHeader title="Reset Key" description="Restricted supplier key tools. Access is managed by the main admin." />
       <div className="panel space-y-3 p-4">
         <div className="flex items-center gap-2 font-semibold"><LockKeyhole className="h-5 w-5 text-primary" /> Provider & customer key</div>
