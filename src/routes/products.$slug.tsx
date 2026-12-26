@@ -172,6 +172,7 @@ function ProductDetail() {
   const hasDiscount = (!!p.discount_price && Number(p.discount_price) > 0) || campaignActive;
   const cat = p.categories as { name: string; slug: string } | null;
   const hasPackages = packages.length > 0;
+  const maintenance = ["maintenance", "under_maintenance", "under maintenance"].includes(String((p as any).provider_status ?? "").trim().toLowerCase());
   const resellerPercent = Math.min(50, Math.max(0, Number(profile?.reseller_discount_percent ?? (settings as any).reseller_discount_percent ?? 7)));
 
   return (
@@ -205,6 +206,7 @@ function ProductDetail() {
               {cat && <Badge variant="secondary">{cat.name}</Badge>}
               {p.is_featured && <Badge>Featured</Badge>}
               {p.is_best_seller && <Badge variant="outline">Best Seller</Badge>}
+              {maintenance && <Badge variant="destructive">Maintenance</Badge>}
             </div>
             <h1 className="font-display text-2xl font-bold leading-tight tracking-tight sm:text-3xl">{p.name}</h1>
             {p.short_description && <p className="text-muted-foreground">{p.short_description}</p>}
@@ -217,9 +219,9 @@ function ProductDetail() {
                   </div>
                 </div>
                 <p className="text-sm text-muted-foreground">{packages.length} purchase option{packages.length === 1 ? "" : "s"} available</p>{campaignActive && <Badge variant="destructive">{campaignPercent}% OFF</Badge>}
-                <Button size="lg" className="h-12 w-full rounded-full" onClick={() => { setOpen(true); }} >
+                {maintenance ? <Button size="lg" className="h-12 w-full rounded-full" disabled>Maintenance</Button> : <Button size="lg" className="h-12 w-full rounded-full" onClick={() => { setOpen(true); }} >
                   <ShoppingCart className="mr-2 h-4 w-4" /> {pkgs.isLoading ? "Loading options…" : "Buy Now"}
-                </Button>
+                </Button>}
               </div>
             ) : (
               <>
@@ -227,9 +229,9 @@ function ProductDetail() {
                   <span className="text-3xl font-bold text-primary">{money(discounted(effectivePrice(p)), cur)}</span>
                   {hasDiscount && <span className="text-muted-foreground line-through">{money(effectivePrice(p), cur)}</span>}{campaignActive && <Badge variant="destructive">{campaignPercent}% OFF</Badge>}
                 </div>
-                <Button size="lg" className="h-12 w-full rounded-full" onClick={() => setOpen(true)}>
+                {maintenance ? <Button size="lg" className="h-12 w-full rounded-full" disabled>Maintenance</Button> : <Button size="lg" className="h-12 w-full rounded-full" onClick={() => setOpen(true)}>
                   <ShoppingCart className="mr-2 h-4 w-4" /> Buy Now
-                </Button>
+                </Button>}
               </>
             )}
             {p.demo_url && (
@@ -265,7 +267,7 @@ function ProductDetail() {
         )}
       </div>
       <BuyDialog
-        open={open}
+        open={open && !maintenance}
         onOpenChange={setOpen}
         product={{ id: p.id, name: p.name, slug: p.slug, unit: effectivePrice(p), stock: p.stock }}
         packages={packages}
