@@ -227,87 +227,52 @@ function ProductDialog({ value, cats, onClose, onSaved }: { value: P; cats: P[];
 
 
 function BulkImageDialog({ products, onClose, onSaved }: { products: P[]; onClose: () => void; onSaved: () => void }) {
-  const [items, setItems] = useState<{ file: File; productId: string }[]>([]);
-  const [uploading, setUploading] = useState(false);
-  const [progress, setProgress] = useState("");
-  const addFiles = (files: FileList | null) => {
+  const [items, setItems] = useState<{ file: File; productId: string; ocrText: string; status: "reading" | "matched" | "unmatched" | "error" }[]>([]);
+  const [uploading, setUploading] = useState(false); const [reading, setReading] = useState(false); const [progress, setProgress] = useState("");
+  const loadOcr = async () => {
+    const w = window as Window & { Tesseract?: any }; if (w.Tesseract) return w.Tesseract;
+    await new Promise<void>((resolve, reject) => {
+      const existing = document.querySelector("script[data-panel-ocr]") as HTMLScriptElement | null;
+      if (existing) { existing.addEventListener("load", () => resolve(), { once: true }); existing.addEventListener("error", () => reject(new Error("OCR engine could not load")), { once: true }); if (w.Tesseract) resolve(); return; }
+      const script = document.createElement("script"); script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"; script.async = true; script.dataset.panelOcr = "1";
+      script.onload = () => resolve(); script.onerror = () => reject(new Error("OCR engine could not load. Check your internet connection.")); document.head.appendChild(script);
+    });
+    if (!w.Tesseract) throw new Error("OCR engine is unavailable"); return w.Tesseract;
+  };
+  const normalize = (value: string) => value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+  const matchProduct = (text: string) => {
+    const ocr = normalize(text); if (!ocr) return "";
+    const candidates = products.map((p) => { const name = normalize(String(p.name ?? "")); if (!name || name.length < 4) return { id: p.id, score: 0 }; if (ocr.includes(name)) return { id: p.id, score: 1 }; const words = name.split(" ").filter((word: string) => word.length > 1); const hits = words.filter((word: string) => ocr.includes(word)).length; return { id: p.id, score: words.length ? hits / words.length : 0 }; }).sort((a, b) => b.score - a.score);
+    if (!candidates[0] || candidates[0].score < 0.8 || (candidates[1] && candidates[0].score - candidates[1].score < 0.2)) return ""; return candidates[0].id;
+  };
+  const addFiles = async (files: FileList | null) => {
     if (!files) return;
-    const next: { file: File; productId: string }[] = [];
-    for (const file of Array.from(files)) {
-      if (!["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"].includes(file.type)) {
-        toast.error(`${file.name}: unsupported image format`);
-        continue;
-      }
-      if (file.size > 8 * 1024 * 1024) {
-        toast.error(`${file.name}: image must be 8 MB or smaller`);
-        continue;
-      }
-      next.push({ file, productId: "" });
-    }
-    setItems((current) => [...current, ...next]);
+    const valid = Array.from(files).filter((file) => { if (!["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"].includes(file.type)) { toast.error(file.name + ": unsupported image format"); return false; } if (file.size > 8 * 1024 * 1024) { toast.error(file.name + ": image must be 8 MB or smaller"); return false; } return true; });
+    if (!valid.length) return;
+    setReading(true); setItems((current) => [...current, ...valid.map((file) => ({ file, productId: "", ocrText: "", status: "reading" as const }))]);
+    try { const Tesseract = await loadOcr(); for (const file of valid) { setProgress("Reading logo text: " + file.name); const result = await Tesseract.recognize(file, "eng", { workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js", corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5", langPath: "https://tessdata.projectnaptha.com/4.0.0" }); const text = String(result.data?.text ?? "").trim(); const productId = matchProduct(text); setItems((current) => current.map((item) => item.file === file ? { ...item, productId, ocrText: text, status: productId ? "matched" : "unmatched" } : item)); } }
+    catch (error) { toast.error("Logo text reading failed: " + errMsg(error)); setItems((current) => current.map((item) => valid.includes(item.file) && item.status === "reading" ? { ...item, status: "error" } : item)); }
+    finally { setReading(false); setProgress(""); }
   };
-  const updateProduct = (index: number, productId: string) => {
-    setItems((current) => current.map((item, i) => i === index ? { ...item, productId } : item));
-  };
+  const updateProduct = (file: File, productId: string) => setItems((current) => current.map((item) => item.file === file ? { ...item, productId, status: productId ? "matched" : "unmatched" } : item));
   const uploadAll = async () => {
-    if (!items.length) { toast.error("Choose images first"); return; }
-    if (items.some((item) => !item.productId)) { toast.error("Select a product for every image"); return; }
-    if (new Set(items.map((item) => item.productId)).size !== items.length) { toast.error("Choose a different product for each image"); return; }
-    setUploading(true);
-    let completed = 0;
-    const failures: string[] = [];
-    for (const item of items) {
-      const product = products.find((p) => p.id === item.productId);
-      if (!product) { failures.push(item.file.name); continue; }
-      setProgress(`Uploading ${completed + 1} of ${items.length}: ${product.name}`);
-      try {
-        const extension = item.file.name.split(".").pop()?.toLowerCase() || "jpg";
-        const path = `products/${product.id}/${Date.now()}-${crypto.randomUUID()}.${extension}`;
-        const { data, error } = await db.storage.from("product-images").upload(path, item.file, {
-          cacheControl: "31536000", contentType: item.file.type, upsert: false,
-        });
-        if (error) throw error;
-        const { data: publicData } = db.storage.from("product-images").getPublicUrl(data.path);
-        const { error: updateError } = await db.from("products").update({ image_url: publicData.publicUrl }).eq("id", product.id);
-        if (updateError) throw updateError;
-        completed += 1;
-      } catch (error) {
-        failures.push(`${item.file.name} (${errMsg(error)})`);
-      }
-    }
-    setUploading(false);
-    setProgress("");
-    if (failures.length) {
-      toast.error(`Uploaded ${completed}; failed ${failures.length}: ${failures.slice(0, 2).join(", ")}`);
-    } else {
-      toast.success(`Successfully uploaded ${completed} product images`);
-    }
-    if (completed > 0) onSaved();
+    if (!items.length) { toast.error("Choose images first"); return; } if (reading || items.some((item) => item.status === "reading")) { toast.error("Wait until logo text reading finishes"); return; } if (items.some((item) => !item.productId)) { toast.error("Some logos could not be matched. Select their product manually or remove them."); return; } if (new Set(items.map((item) => item.productId)).size !== items.length) { toast.error("More than one logo matched the same product. Review the matches before uploading."); return; }
+    setUploading(true); let completed = 0; const failures: string[] = [];
+    for (const item of items) { const product = products.find((p) => p.id === item.productId); if (!product) { failures.push(item.file.name); continue; } setProgress("Uploading " + (completed + 1) + " of " + items.length + ": " + product.name); try { const extension = item.file.name.split(".").pop()?.toLowerCase() || "jpg"; const path = "products/" + product.id + "/" + Date.now() + "-" + crypto.randomUUID() + "." + extension; const { data, error } = await db.storage.from("product-images").upload(path, item.file, { cacheControl: "31536000", contentType: item.file.type, upsert: false }); if (error) throw error; const { data: publicData } = db.storage.from("product-images").getPublicUrl(data.path); const { error: updateError } = await db.from("products").update({ image_url: publicData.publicUrl }).eq("id", product.id); if (updateError) throw updateError; completed += 1; } catch (error) { failures.push(item.file.name + " (" + errMsg(error) + ")"); } }
+    setUploading(false); setProgress(""); if (failures.length) toast.error("Uploaded " + completed + "; failed " + failures.length + ": " + failures.slice(0, 2).join(", ")); else toast.success("Successfully uploaded " + completed + " product logos"); if (completed > 0) onSaved();
   };
   return (
-    <Dialog open onOpenChange={(open) => !open && !uploading && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader><DialogTitle>Bulk Image Upload</DialogTitle></DialogHeader>
-        <p className="text-sm text-muted-foreground">Select multiple photos from your phone gallery, then assign each photo to a product. JPG, PNG, WEBP, GIF or AVIF · max 8 MB per image.</p>
-        <Input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif" disabled={uploading} onChange={(e) => { addFiles(e.target.files); e.currentTarget.value = ""; }} />
-        {items.length > 0 && <div className="grid gap-2">
-          {items.map((item, index) => (
-            <div key={`${item.file.name}-${index}`} className="flex flex-wrap items-center gap-2 rounded-lg border p-2">
-              <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{item.file.name}</p><p className="text-xs text-muted-foreground">{(item.file.size / 1024 / 1024).toFixed(2)} MB</p></div>
-              <select className="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm" value={item.productId} disabled={uploading} onChange={(e) => updateProduct(index, e.target.value)}>
-                <option value="">Select product…</option>
-                {products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
-              </select>
-              <Button type="button" size="sm" variant="ghost" disabled={uploading} onClick={() => setItems((current) => current.filter((_, i) => i !== index))}>Remove</Button>
-            </div>
-          ))}
-        </div>}
+    <Dialog open onOpenChange={(open) => !open && !uploading && !reading && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"><DialogHeader><DialogTitle>Bulk Logo Upload — Auto Match</DialogTitle></DialogHeader>
+        <p className="text-sm text-muted-foreground">Upload all logos together. The system reads the product name printed inside each logo and automatically matches it to the product. Unclear matches are left for review so the wrong product photo is never replaced. JPG, PNG, WEBP, GIF or AVIF · max 8 MB each.</p>
+        <Input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif" disabled={uploading || reading} onChange={(e) => { void addFiles(e.target.files); e.currentTarget.value = ""; }} />
+        {items.length > 0 && <div className="grid gap-2">{items.map((item, index) => { const matched = products.find((product) => product.id === item.productId); return <div key={item.file.name + "-" + index} className="flex items-center gap-3 rounded-lg border p-2">
+          <img src={URL.createObjectURL(item.file)} alt="" className="h-14 w-14 shrink-0 rounded-md object-contain bg-muted" />
+          <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{item.file.name}</p><p className="text-xs text-muted-foreground">{item.status === "reading" ? "Reading text from logo…" : matched ? "Matched: " + matched.name : item.status === "error" ? "Text reading failed" : item.ocrText ? "Text found: " + item.ocrText.slice(0, 90) : "No clear product name found"}</p>
+            {!matched && item.status !== "reading" && <select className="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={item.productId} disabled={uploading} onChange={(e) => updateProduct(item.file, e.target.value)}><option value="">Choose product only if needed…</option>{products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}</select>}</div>
+          <Button type="button" size="sm" variant="ghost" disabled={uploading || reading} onClick={() => setItems((current) => current.filter((_, i) => i !== index))}>Remove</Button></div>; })}</div>}
         {progress && <p className="text-xs text-muted-foreground">{progress}</p>}
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="secondary" disabled={uploading} onClick={onClose}>Cancel</Button>
-          <Button disabled={uploading || items.length === 0} onClick={() => void uploadAll()}>{uploading ? "Uploading…" : `Upload ${items.length} image(s)`}</Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+        <div className="flex justify-end gap-2 pt-2"><Button variant="secondary" disabled={uploading || reading} onClick={onClose}>Cancel</Button><Button disabled={uploading || reading || items.length === 0 || items.some((item) => !item.productId)} onClick={() => void uploadAll()}>{uploading ? "Uploading…" : reading ? "Reading logo names…" : "Upload " + items.length + " matched logo(s)"}</Button></div>
+      </DialogContent></Dialog>
   );
 }
