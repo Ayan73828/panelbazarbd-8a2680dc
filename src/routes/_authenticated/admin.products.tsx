@@ -102,34 +102,7 @@ function AdminProducts() {
 function ProductDialog({ value, cats, onClose, onSaved }: { value: P; cats: P[]; onClose: () => void; onSaved: () => void }) {
   const [f, setF] = useState<P>(value);
   const [saving, setSaving] = useState(false);
-  const [uploadingImage, setUploadingImage] = useState(false);
   const set = (k: string, v: unknown) => setF((s: P) => ({ ...s, [k]: v }));
-  const uploadProductImage = async (file: File, target: "main" | "gallery" = "main") => {
-    if (!file.type.startsWith("image/")) { toast.error("Please select an image file"); return; }
-    if (file.size > 8 * 1024 * 1024) { toast.error("Each image must be smaller than 8 MB"); return; }
-    setUploadingImage(true);
-    try {
-      const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-      const path = `products/${crypto.randomUUID()}.${ext}`;
-      const { data, error } = await db.storage.from("product-images").upload(path, file, { cacheControl: "3600", upsert: false, contentType: file.type });
-      if (error) throw error;
-      const { data: publicUrl } = db.storage.from("product-images").getPublicUrl(data.path);
-      if (target === "main") {
-        set("image_url", publicUrl.publicUrl);
-      } else {
-        set("images", [...String(f.images || "").split("\n").map((s) => s.trim()).filter(Boolean), publicUrl.publicUrl].join("\n"));
-      }
-      toast.success("Image uploaded");
-    } catch (e) {
-      toast.error(`Image upload failed: ${errMsg(e)}`);
-    } finally {
-      setUploadingImage(false);
-    }
-  };
-  const uploadProductImages = async (files: FileList | null, target: "main" | "gallery") => {
-    if (!files?.length) return;
-    for (const file of Array.from(files)) await uploadProductImage(file, target);
-  };
   const save = async () => {
     if (!f.name.trim()) { toast.error("Name is required"); return; }
     const price = Number(f.price);
@@ -185,19 +158,13 @@ function ProductDialog({ value, cats, onClose, onSaved }: { value: P; cats: P[];
           <Field label="Stock"><Input type="number" min={0} value={f.stock} onChange={(e) => set("stock", e.target.value)} /></Field>
           <Field label="Sort position" hint="Lower shows first"><Input type="number" value={f.sort_order} onChange={(e) => set("sort_order", e.target.value)} /></Field>
           <div className="sm:col-span-2 space-y-2">
-            <Field label="Main photo URL" hint="Paste the image's direct HTTPS link here. You do not need to upload from your phone gallery."><Input type="url" placeholder="https://example.com/photo.jpg" value={f.image_url ?? ""} onChange={(e) => set("image_url", e.target.value)} /></Field>
-            <Field label="Or upload main photo (optional)" hint="Use this only if you do not have an image link. Maximum 8 MB.">
-              <Input type="file" accept="image/*" disabled={uploadingImage} onChange={(e) => { void uploadProductImages(e.target.files, "main"); e.currentTarget.value = ""; }} />
+            <Field label="Main photo URL" hint="Set either a main photo or a main video. Only one can be used.">
+              <Input type="url" placeholder="https://example.com/photo.jpg" value={f.image_url ?? ""} onChange={(e) => { const v = e.target.value; setF((s: P) => ({ ...s, image_url: v, ...(v.trim() ? { demo_url: "" } : {}) })); }} />
             </Field>
-            {uploadingImage && <p className="text-sm text-muted-foreground">Uploading image…</p>}
-            {f.image_url && <div className="flex items-center gap-3 rounded-lg border p-2"><img src={f.image_url} alt="Product preview" className="h-20 w-20 rounded-md object-cover" /><div className="min-w-0 flex-1"><p className="text-sm font-medium">Main photo preview</p><Button type="button" variant="ghost" size="sm" onClick={() => set("image_url", "")}>Remove photo</Button></div></div>}
-          </div>
-          <div className="sm:col-span-2 space-y-2">
-            <Field label="Additional product photos" hint="Choose one or multiple photos from your phone gallery. Each image must be under 8 MB.">
-              <Input type="file" accept="image/*" multiple disabled={uploadingImage} onChange={(e) => { void uploadProductImages(e.target.files, "gallery"); e.currentTarget.value = ""; }} />
+            {f.image_url && <div className="flex items-center gap-3 rounded-lg border p-2"><img src={f.image_url} alt="Main photo preview" className="h-20 w-20 rounded-md object-cover" /><div className="min-w-0 flex-1"><p className="text-sm font-medium">Main photo preview</p><Button type="button" variant="ghost" size="sm" onClick={() => set("image_url", "")}>Remove photo</Button></div></div>}
+            <Field label="Main video URL" hint="Set either a main video or a main photo. Only one can be used. Direct HTTPS video link (.mp4, .webm, .ogg).">
+              <Input type="url" placeholder="https://example.com/video.mp4" value={f.demo_url ?? ""} onChange={(e) => { const v = e.target.value; setF((s: P) => ({ ...s, demo_url: v, ...(v.trim() ? { image_url: "" } : {}) })); }} />
             </Field>
-            <Field label="Additional photo URLs" hint="Paste direct HTTPS image links, one URL per line. You can also select photos from your gallery above."><Textarea rows={3} placeholder={"https://example.com/photo-1.jpg\nhttps://example.com/photo-2.jpg"} value={f.images ?? ""} onChange={(e) => set("images", e.target.value)} /></Field>
-            {String(f.images || "").split("\n").filter(Boolean).length > 0 && <div className="grid grid-cols-3 gap-2">{String(f.images || "").split("\n").map((url, index) => url.trim() ? <div key={url + index} className="relative overflow-hidden rounded-lg border"><img src={url.trim()} alt={`Product photo ${index + 1}`} className="h-24 w-full object-cover" /><Button type="button" variant="secondary" size="sm" className="w-full rounded-none" onClick={() => set("images", String(f.images || "").split("\n").filter(Boolean).filter((_, i) => i !== index).join("\n"))}>Remove</Button></div> : null)}</div>}
           </div>
           <div className="sm:col-span-2"><Field label="Short description"><Input maxLength={300} value={f.short_description ?? ""} onChange={(e) => set("short_description", e.target.value)} /></Field></div>
           <div className="sm:col-span-2"><Field label="Full description"><Textarea rows={4} value={f.full_description ?? ""} onChange={(e) => set("full_description", e.target.value)} /></Field></div>
