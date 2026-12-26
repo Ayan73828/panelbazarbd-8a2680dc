@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 
-export async function reserveResetDeviceDailyUse(key: string): Promise<boolean> {
-  const normalizedKey = String(key ?? "").trim();
-  if (!normalizedKey) throw new Error("Customer key is required");
-  const keyHash = createHash("sha256").update(normalizedKey, "utf8").digest("hex");
+export async function reserveResetDeviceDailyUse(actorId: string): Promise<boolean> {
+  const normalizedActorId = String(actorId ?? "").trim();
+  if (!normalizedActorId) throw new Error("Reset Devices user identity is required");
+  const actorHash = createHash("sha256").update(normalizedActorId, "utf8").digest("hex");
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data, error } = await supabaseAdmin.rpc("reserve_reset_device_daily_use", {
-    p_key_hash: keyHash,
+  const { data, error } = await supabaseAdmin.rpc("reserve_reset_device_actor_daily_use", {
+    p_actor_hash: actorHash,
   });
-  if (error) throw new Error("Could not verify this key's daily reset limit: " + error.message);
+  if (error) throw new Error("Could not verify your daily Reset Devices limit: " + error.message);
   return data === true;
 }
