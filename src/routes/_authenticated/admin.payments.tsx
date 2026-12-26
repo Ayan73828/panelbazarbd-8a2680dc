@@ -39,14 +39,15 @@ function AdminPayments() {
       const { data, error } = await db.rpc("review_manual_deposit", { p_id: id, p_approve: approve });
       if (error) throw error;
       toast.success(data === "OK" ? "Balance credited" : data === "REJECTED" ? "Rejected" : "Already reviewed");
-      if (data === "OK" || data === "REJECTED") {
-        try {
-          const notice = await adminSendManualDepositDecisionEmail({ data: { paymentId: id } });
-          if (notice.sent) toast.success("Deposit decision email sent to customer");
-          else toast.message("Deposit updated; customer has no valid email address");
-        } catch (emailError) {
-          toast.error("Deposit updated, but notification email failed: " + String((emailError as { message?: string }).message || "Email error"));
-        }
+      // Always check the finalized payment row after the review RPC succeeds.
+      // Do not gate the email on a particular RPC return string: deployments may
+      // return a different success representation while the payment is already finalized.
+      try {
+        const notice = await adminSendManualDepositDecisionEmail({ data: { paymentId: id } });
+        if (notice.sent) toast.success("Deposit decision email sent to customer");
+        else toast.message("Deposit updated; customer has no valid email address");
+      } catch (emailError) {
+        toast.error("Deposit updated, but notification email failed: " + String((emailError as { message?: string }).message || "Email error"));
       }
       await q.refetch();
     } catch (e) { toast.error(String((e as { message?: string }).message || "Review failed")); }
