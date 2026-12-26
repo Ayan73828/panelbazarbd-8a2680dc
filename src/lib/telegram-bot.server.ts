@@ -376,7 +376,7 @@ async function handleUpdateInternal(u: any) {
     const key = text.trim();
     if (!key) return send(chatId, "Customer key লিখুন।");
     await setState(chatId, "admin_reset_devices_confirm", { ...st.data, customer_key: key });
-    return send(chatId, "🔐 <b>Customer key received</b>\n\nProvider ID: <code>" + esc(st.data?.reset_provider_id) + "</code>\nKey: <code>" + esc(key) + "</code>\n\nএখন Check অথবা Reset নির্বাচন করুন।", {
+    return send(chatId, "🔐 <b>Customer key received</b>\n\nProvider: <b>" + esc(st.data?.reset_provider_name ?? st.data?.reset_provider_id) + "</b>\nKey securely captured.\n\nএখন Check অথবা Reset নির্বাচন করুন।", {
       inline_keyboard: [
         [{ text: "🔎 Check", callback_data: "adminresetdevices:check" }, { text: "♻️ Reset Devices", callback_data: "adminresetdevices:reset" }],
         [{ text: "❌ Cancel", callback_data: "adminresetdevices:cancel" }],
