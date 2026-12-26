@@ -1250,15 +1250,15 @@ async function handleCallback(cq: any) {
     if (id === "keys") return showOrders(chatId, user, true, cq.message?.message_id);
     if (id === "support") return showSupport(chatId, cq.message?.message_id);
     if (id === "reseller") {
-      const active = Boolean(user.is_reseller);
+      const active = Boolean(user.is_pro_reseller);
       const balance = Number(user.balance ?? 0);
-      const discount = Number(user.reseller_discount_percent ?? 7);
+      const short = Math.max(0, 500 - balance);
       const resellerText = active
-        ? `🏪 <b>RESELLER DASHBOARD</b>\n\n✅ Status: <b>ACTIVE</b>\n💰 Wallet balance: <b>${tk(balance)}</b>\n🎁 Reseller discount: <b>${discount}%</b>\n\nআপনার Reseller membership চালু আছে। Website ও Telegram—দুই জায়গাতেই eligible পণ্যে discount পাবেন। Auto-provider পণ্যে discount প্রযোজ্য নয়।`
-        : `🏪 <b>RESELLER DASHBOARD</b>\n\n💳 Activation fee: <b>৳৩০০</b> (একবার)\n💰 আপনার Wallet: <b>${tk(balance)}</b>\n\n${balance >= 300 ? "নিচের বাটনে চাপলে Wallet থেকে ৳৩০০ কেটে Reseller Dashboard চালু হবে।" : `আরও <b>${tk(300 - balance)}</b> Wallet-এ যোগ করুন, তারপর activate করুন।`}`;
+        ? `🏪 <b>PRO RESELLER DASHBOARD</b>\n\n✅ Status: <b>ACTIVE & VERIFIED</b>\n💰 Wallet balance: <b>${tk(balance)}</b>\n\nআপনার Pro Reseller membership স্থায়ীভাবে চালু আছে। কোনো ১৫ দিনের Cycle বা পুনরায় activation fee নেই।`
+        : `🏪 <b>PRO RESELLER DASHBOARD</b>\n\n💳 Minimum Wallet Balance: <b>৳৫০০</b>\n💸 One-time Activation Fee: <b>৳১০০</b>\n💰 আপনার Wallet: <b>${tk(balance)}</b>\n\n${short === 0 ? "আপনি এখন Verify করে Pro Reseller চালু করতে পারবেন। ৳১০০ fee কাটার পর ৳৪০০ থাকবে (ঠিক ৳৫০০ থাকলে)।" : `আরও <b>${tk(short)}</b> Wallet-এ যোগ করুন, তারপর Verify করুন।`}`;
       const buttons: any[] = [];
-      if (!active && balance >= 300) buttons.push([premiumButton({ text: "✅ Activate Reseller — ৳৩০০", callback_data: "reseller:activate" }, "success")]);
-      if (!active && balance < 300) buttons.push([premiumButton({ text: "💳 Add Balance", callback_data: "menu:fund" }, "primary")]);
+      if (!active && balance >= 500) buttons.push([premiumButton({ text: "✅ Verify & Activate Pro — ৳১০০", callback_data: "reseller:activate" }, "success")]);
+      if (!active && balance < 500) buttons.push([premiumButton({ text: "💳 Add Balance", callback_data: "menu:fund" }, "primary")]);
       buttons.push([premiumButton({ text: "⬅️ Back to Main Menu", callback_data: "menu:home" }, "primary")]);
       return screen(chatId, cq.message?.message_id, resellerText, { inline_keyboard: buttons });
     }
@@ -1306,40 +1306,36 @@ async function handleCallback(cq: any) {
   }
   if (kind === "reseller" && id === "activate") {
     const { data: freshProfile, error: profileError } = await db.from("profiles")
-      .select("id,balance,is_reseller,reseller_discount_percent")
+      .select("id,balance,is_pro_reseller")
       .eq("id", user.id).maybeSingle();
     if (profileError || !freshProfile) return screen(chatId, cq.message?.message_id, "❌ Account তথ্য যাচাই করা যায়নি। আবার চেষ্টা করুন।");
-    if (freshProfile.is_reseller) {
+    if (freshProfile.is_pro_reseller) {
       invalidateTelegramIdentity(cq.from.id);
-      return screen(chatId, cq.message?.message_id, `✅ <b>Reseller Dashboard আগেই Active</b>\n\nআপনার discount: <b>${Number(freshProfile.reseller_discount_percent ?? 7)}%</b>`, {
-        inline_keyboard: [[premiumButton({ text: "🏪 Reseller Dashboard", callback_data: "menu:reseller" }, "success")], [premiumButton({ text: "⬅️ Main Menu", callback_data: "menu:home" }, "primary")]],
+      return screen(chatId, cq.message?.message_id, "✅ <b>Pro Reseller আগেই Active</b>\n\nআপনার Pro Reseller Verified আছে।", {
+        inline_keyboard: [[premiumButton({ text: "🏪 Pro Reseller Dashboard", callback_data: "menu:reseller" }, "success")], [premiumButton({ text: "⬅️ Main Menu", callback_data: "menu:home" }, "primary")]],
       });
     }
-    if (Number(freshProfile.balance ?? 0) < 200) return screen(chatId, cq.message?.message_id, "❌ Wallet-এ ৳৩০০ নেই। আগে Add Balance করুন।", {
+    if (Number(freshProfile.balance ?? 0) < 500) return screen(chatId, cq.message?.message_id, `❌ Pro Activation-এর জন্য Wallet-এ ৳৫০০ থাকতে হবে। আরও ${tk(500 - Number(freshProfile.balance ?? 0))} যোগ করুন।`, {
       inline_keyboard: [[premiumButton({ text: "💳 Add Balance", callback_data: "menu:fund" }, "primary")], [premiumButton({ text: "⬅️ Back", callback_data: "menu:reseller" }, "primary")]],
     });
-    const { data: result, error } = await db.rpc("activate_reseller_from_telegram", {
+    const { data: result, error } = await db.rpc("verify_pro_reseller_from_telegram", {
       p_telegram_user_id: cq.from.id,
       p_user_id: user.id,
     });
     if (error) {
-      console.error("Telegram reseller activation failed", error);
-      return screen(chatId, cq.message?.message_id, "❌ Activation সম্পন্ন হয়নি। কোনো টাকা কাটা হলে support-এ যোগাযোগ করুন। আবার চেষ্টা করার আগে Reseller Dashboard status দেখুন।", {
-        inline_keyboard: [[premiumButton({ text: "🏪 Check Reseller Status", callback_data: "menu:reseller" }, "primary")], [premiumButton({ text: "💬 Support", callback_data: "menu:support" }, "primary")]],
+      console.error("Telegram Pro reseller activation failed", error);
+      return screen(chatId, cq.message?.message_id, "❌ Pro Activation সম্পন্ন হয়নি। Support-এ যোগাযোগ করুন।", {
+        inline_keyboard: [[premiumButton({ text: "🏪 Check Pro Status", callback_data: "menu:reseller" }, "primary")], [premiumButton({ text: "💬 Support", callback_data: "menu:support" }, "primary")]],
       });
     }
     invalidateTelegramIdentity(cq.from.id);
-    if (result === "OK") {
-      const { data: refreshed } = await db.from("profiles").select("balance,reseller_discount_percent").eq("id", user.id).maybeSingle();
-      return screen(chatId, cq.message?.message_id, `🎉 <b>RESELLER DASHBOARD ACTIVATED!</b>\n\n✅ Status: <b>ACTIVE</b>\n💸 Activation fee: <b>৳৩০০</b>\n💰 Remaining Wallet: <b>${tk(Number(refreshed?.balance ?? 0))}</b>\n🎁 Reseller discount: <b>${Number(refreshed?.reseller_discount_percent ?? 7)}%</b>\n\nএখন website ও Telegram—দুই জায়গাতেই eligible পণ্যে reseller সুবিধা ব্যবহার করতে পারবেন।`, {
-        inline_keyboard: [[premiumButton({ text: "🏪 Reseller Dashboard", callback_data: "menu:reseller" }, "success")], [premiumButton({ text: "🛍️ Shop Now", callback_data: "menu:products" }, "primary")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]],
+    if (result?.status === "ACTIVATED") {
+      return screen(chatId, cq.message?.message_id, `🎉 <b>PRO RESELLER ACTIVATED!</b>\n\n✅ Status: <b>ACTIVE & VERIFIED</b>\n💸 One-time Activation Fee: <b>৳১০০</b>\n💰 Remaining Wallet: <b>${tk(Number(result.balance ?? 0))}</b>\n\nআপনার Pro Reseller সুবিধা এখন Website ও Telegram—দুই জায়গাতেই ব্যবহার করতে পারবেন। আর ১৫ দিনের Cycle বা পুনরায় ৳৫০০ Verify লাগবে না।`, {
+        inline_keyboard: [[premiumButton({ text: "🏪 Pro Reseller Dashboard", callback_data: "menu:reseller" }, "success")], [premiumButton({ text: "🛍️ Shop Now", callback_data: "menu:products" }, "primary")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]],
       });
     }
-    if (result === "ALREADY_RESELLER") {
-      return screen(chatId, cq.message?.message_id, "আপনার Reseller Dashboard আগেই Active আছে।", { inline_keyboard: [[premiumButton({ text: "🏪 Reseller Dashboard", callback_data: "menu:reseller" }, "success")]] });
-    }
-    if (result === "INSUFFICIENT_BALANCE") return screen(chatId, cq.message?.message_id, "Wallet balance পর্যাপ্ত নয়। ৳২০০ যোগ করে আবার চেষ্টা করুন।", { inline_keyboard: [[premiumButton({ text: "💳 Add Balance", callback_data: "menu:fund" }, "primary")]] });
-    return screen(chatId, cq.message?.message_id, "❌ Reseller activation করা যায়নি। Support-এ যোগাযোগ করুন।");
+    if (result?.status === "SHORT") return screen(chatId, cq.message?.message_id, `Wallet-এ আরও ${tk(Number(result.short ?? 0))} যোগ করুন।`, { inline_keyboard: [[premiumButton({ text: "💳 Add Balance", callback_data: "menu:fund" }, "primary")]] });
+    return screen(chatId, cq.message?.message_id, "আপনার Pro Reseller ইতিমধ্যে Active।", { inline_keyboard: [[premiumButton({ text: "🏪 Pro Reseller Dashboard", callback_data: "menu:reseller" }, "success")]] });
   }
   if (kind === "fundshort" && id) {
     return showFundAmounts(chatId, user, "", cq.message?.message_id);
