@@ -182,6 +182,12 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         if (!productId) continue;
         matchedProductIds.add(String(productId));
         if (variants.length) productIdsWithVariants.add(String(productId));
+        if (!variants.length && state !== "unknown") {
+          for (const old of existingPackages.filter((p) => String(p.product_id) === String(productId) && p.is_active)) {
+            await db(url, serviceKey, "product_packages?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ provider_status: state, provider_product_id: pid, provider_auto_api: true }) });
+            matchedPackageIds.add(String(old.id));
+          }
+        }
         for (const variant of variants as Row[]) {
           const duration = durationOf(variant);
           if (!duration) continue;
