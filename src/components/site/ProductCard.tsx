@@ -44,11 +44,18 @@ export function ProductCard({
   const displayPrice = campaignActive ? Math.round(basePrice * (1 - Number(settings.global_discount_percent) / 100) * 100) / 100 : basePrice;
   const hasDiscount = (!!product.discount_price && Number(product.discount_price) > 0) || campaignActive;
   const maintenance = ["maintenance", "under_maintenance", "under maintenance"].includes(String(product.provider_status ?? "").trim().toLowerCase());
+  const rememberListPosition = () => {
+    try {
+      sessionStorage.setItem("panelbazarbd_products_scroll_y", String(window.scrollY));
+    } catch {
+      // Scroll restoration is a convenience; navigation must still work if storage is unavailable.
+    }
+  };
 
 
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/80 shadow-sm shadow-black/[0.03] transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/[0.08]">
-      <Link to="/products/$slug" params={{ slug: product.slug }} className="block">
+      <Link to="/products/$slug" params={{ slug: product.slug }} onClick={rememberListPosition} className="block">
         <div className="relative aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-muted/70 via-surface-2 to-primary/10">
           {product.image_url && !imageFailed ? (
             <img referrerPolicy="no-referrer" src={productImageSrc(product.image_url)} alt={product.name} loading="lazy" onError={() => setImageFailed(true)} className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.07]" />
@@ -71,7 +78,7 @@ export function ProductCard({
       </Link>
 
       <div className="flex flex-1 flex-col gap-2 p-3 sm:p-4">
-        <Link to="/products/$slug" params={{ slug: product.slug }} className="block">
+        <Link to="/products/$slug" params={{ slug: product.slug }} onClick={rememberListPosition} className="block">
           <h3 className="line-clamp-2 text-sm font-bold leading-snug tracking-tight transition-colors group-hover:text-primary sm:text-base">
             {product.name}
           </h3>
@@ -94,7 +101,7 @@ export function ProductCard({
 
         <div className="mt-2 flex gap-2 border-t border-border/60 pt-3 [&_button]:min-h-10">
           {maintenance ? <Button size="sm" className="flex-1 rounded-full" disabled>Maintenance</Button> : Number(product.price) <= 0 ? <Button size="sm" className="flex-1 rounded-full" disabled>Price not set</Button> : <Button asChild size="sm" className="flex-1 rounded-full">
-            <Link to="/products/$slug" params={{ slug: product.slug }} search={{ buy: "1" }}>
+            <Link to="/products/$slug" params={{ slug: product.slug }} search={{ buy: "1" }} onClick={rememberListPosition}>
               <ShoppingCart className="mr-1 h-3.5 w-3.5" /> Buy Now
             </Link>
           </Button>}
