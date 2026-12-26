@@ -47,8 +47,6 @@ function AdminSettings() {
   const [discountDays, setDiscountDays] = useState("1");
   const [discountEnabled, setDiscountEnabled] = useState(false);
   const [savingDiscount, setSavingDiscount] = useState(false);
-  const [resellerPercent, setResellerPercent] = useState("10");
-  const [savingResellerPercent, setSavingResellerPercent] = useState(false);
   const discountQuery = useQuery({
     queryKey: ["global-discount-settings"],
     queryFn: async () => {
@@ -92,27 +90,6 @@ function AdminSettings() {
       toast.success("Discount stopped");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not stop discount"); }
     finally { setSavingDiscount(false); }
-  }
-  const resellerPercentQuery = useQuery({
-    queryKey: ["reseller-discount-percent"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("site_settings").select("value").eq("key", "reseller_discount_percent").maybeSingle();
-      if (error) throw error;
-      return data?.value ?? "10";
-    },
-  });
-  useEffect(() => { if (resellerPercentQuery.data) setResellerPercent(resellerPercentQuery.data); }, [resellerPercentQuery.data]);
-  async function saveResellerPercent() {
-    const percent = Number(resellerPercent);
-    if (!Number.isFinite(percent) || percent < 0 || percent > 50) { toast.error("Reseller discount must be between 0% and 50%"); return; }
-    setSavingResellerPercent(true);
-    try {
-      const { error } = await supabase.rpc("admin_set_reseller_discount", { p_percent: percent });
-      if (error) throw error;
-      await queryClient.invalidateQueries();
-      toast.success(`Reseller discount updated to ${percent}% for current and future resellers`);
-    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not update reseller discount"); }
-    finally { setSavingResellerPercent(false); }
   }
   const logoQuery = useQuery({
     queryKey: ["site-logo-setting"],
@@ -248,12 +225,6 @@ function AdminSettings() {
         <h2 className="font-semibold">Telegram notifications</h2>
         <p className="text-sm text-muted-foreground">After adding TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_CHAT_ID in Render, connect the bot webhook here.</p>
         <Button onClick={() => void connectTelegram()} disabled={connectingTelegram}>{connectingTelegram ? "Connecting…" : "Connect Telegram bot"}</Button>
-      </section>
-      <section className="panel space-y-4 p-4">
-        <h2 className="font-semibold">Reseller Dashboard Discount</h2>
-        <p className="text-sm text-muted-foreground">Set the hidden product discount for reseller members. Only the original and reduced prices appear in the Buy Now dialog; the discount percentage is not shown to resellers. Changes apply to existing and future resellers. Set 0% to turn the discount off.</p>
-        <label className="block space-y-1 text-sm">Reseller discount (%)<Input type="number" min="0" max="50" value={resellerPercent} onChange={(e) => setResellerPercent(e.target.value)} /></label>
-        <Button onClick={() => void saveResellerPercent()} disabled={savingResellerPercent}>{savingResellerPercent ? "Saving…" : "Save reseller discount"}</Button>
       </section>
       <section className="panel space-y-4 p-4">
         <h2 className="font-semibold">Global Discount / Special Sale</h2>
