@@ -38,7 +38,7 @@ const stateOf = (r: Row) => {
   const s = str(r.status ?? r.product_status ?? r.availability).toLowerCase();
   const maintenance = str(r.maintenance ?? r.is_maintenance ?? r.maintenance_status).toLowerCase();
   if (["1", "true", "yes", "maintenance", "under_maintenance", "under maintenance"].includes(maintenance) || s.includes("maintenance")) return "maintenance";
-  if (["out_of_stock", "out of stock", "sold_out", "unavailable", "not available"].includes(s)) return "out_of_stock";
+  if (["out_of_stock", "out of stock", "sold_out", "unavailable", "not available"].includes(s) || s.includes("out of stock") || s.includes("sold out") || s.includes("unavailable")) return "out_of_stock";
   const stock = Number(r.stock ?? r.available_stock ?? r.quantity ?? r.available);
   if (Number.isFinite(stock) && stock <= 0) return "out_of_stock";
   if (["active", "available", "in_stock", "in stock", "running"].includes(s) || ["0", "false", "no"].includes(maintenance)) return "active";
@@ -248,7 +248,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         ok: true, supplierProducts: merged.size, addedProducts, updatedProducts, addedPackages, updatedPackages,
         disabledProducts, disabledPackages, catalogueAuthoritative: authoritativeCatalogue, processedProducts, maintenance: maintenanceCount, retailPricesChanged: false,
         supplierPriceRows, supplierPricesImported: supplierPriceRows > 0, mediaAndLinksImported: true,
-        supplierBalance: balanceResult.ok ? (balanceResult.value.balance ?? balanceResult.value.data?.balance ?? null) : null,
+        supplierBalance: balanceResult.ok ? (balanceResult.value.balance ?? balanceResult.value.wallet_balance ?? balanceResult.value.data?.balance ?? balanceResult.value.data?.wallet_balance ?? balanceResult.value.account?.balance ?? null) : null,
         supplierAccountType: balanceResult.ok ? (balanceResult.value.account_type ?? balanceResult.value.data?.account_type ?? null) : null,
         balanceCheckError: balanceResult.ok ? null : (balanceResult.error instanceof Error ? balanceResult.error.message : "Balance check failed"),
       });
