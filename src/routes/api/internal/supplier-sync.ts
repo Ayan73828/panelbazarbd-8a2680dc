@@ -93,6 +93,7 @@ const isLikelyVideoUrl = (value: string) => {
   } catch { return false; }
 };
 const INR_TO_BDT = 1.345;
+const PRO_CREDIT_INR = 22;
 const DURATION_MARKUPS: Array<[number, number]> = [[1, 0.65], [3, 0.28], [6, 0.30], [12, 0.22], [24, 0.47], [72, 0.15], [168, 0.13], [720, 0.45]];
 const durationHours = (value: string) => {
   const match = value.toLowerCase().match(/(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|d|day|days|m|month|months)/);
@@ -101,6 +102,22 @@ const durationHours = (value: string) => {
   if (!Number.isFinite(amount) || amount <= 0) return null;
   return amount * (match[2].startsWith("h") ? 1 : match[2].startsWith("m") ? 720 : 24);
 };
+const proCreditValue = (r: Row): number | null => {
+  const keys = ["pro_credit", "proCredit", "pro_credits", "proCredits", "pro_price", "proPrice", "Pro", "PRO", "pro"];
+  const nested = r.prices && typeof r.prices === "object" ? r.prices as Row : r.pricing && typeof r.pricing === "object" ? r.pricing as Row : {};
+  const source = { ...nested, ...r };
+  for (const key of keys) {
+    const value = source[key];
+    if (value === null || value === undefined || value === "") continue;
+    const match = String(value).replace(/,/g, "").match(/-?\\d+(?:\\.\\d+)?/);
+    if (!match) continue;
+    const n = Number(match[0]);
+    if (Number.isFinite(n) && n >= 0) return n;
+  }
+  return null;
+};
+const proResellerPriceFromCredit = (credits: number) =>
+  Math.round(credits * PRO_CREDIT_INR * INR_TO_BDT * 100) / 100;
 const retailPriceFromResellerInr = (resellerInr: number, duration: string) => {
   const hours = durationHours(duration);
   if (hours === null) return null;
@@ -186,7 +203,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
       const existingProducts = products as Row[];
       const existingPackages = packages as Row[];
       const livePids = new Set(merged.keys());
-      let addedProducts = 0, updatedProducts = 0, addedPackages = 0, updatedPackages = 0, disabledProducts = 0, disabledPackages = 0, maintenanceCount = 0, supplierPriceRows = 0, processedProducts = 0, productsWithImages = 0, productsWithVideos = 0, productsWithSetupLinks = 0, productsWithExternalLinks = 0;
+      let addedProducts = 0, updatedProducts = 0, addedPackages = 0, updatedPackages = 0, disabledProducts = 0, disabledPackages = 0, maintenanceCount = 0, supplierPriceRows = 0, proPriceRows = 0, processedProducts = 0, productsWithImages = 0, productsWithVideos = 0, productsWithSetupLinks = 0, productsWithExternalLinks = 0;
       const matchedProductIds = new Set<string>();
       const matchedPackageIds = new Set<string>();
       const productIdsWithVariants = new Set<string>();
@@ -288,6 +305,12 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           };
           const supplierResellerPrice = priceValue(variant, ["reseller_price", "resellerPrice", "price_reseller", "reseller", "R", "r", "reseller_price_inr", "reseller_rate", "reseller_amount", "resellerRate", "resellerAmount"]);
           patch.supplier_reseller_price = supplierResellerPrice;
+          const supplierProCredit = proCreditValue(variant);
+          if (supplierProCredit !== null) {
+            patch.supplier_pro_price = supplierProCredit;
+            patch.pro_reseller_price = proResellerPriceFromCredit(supplierProCredit);
+            proPriceRows++;
+          }
           const retailPrice = supplierResellerPrice === null ? null : retailPriceFromResellerInr(supplierResellerPrice, duration);
           if (retailPrice !== null) patch.price = retailPrice;
           if (supplierResellerPrice !== null) supplierPriceRows++;
@@ -336,7 +359,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
       return Response.json({
         ok: true, supplierProducts: merged.size, addedProducts, updatedProducts, addedPackages, updatedPackages,
         disabledProducts, disabledPackages, catalogueAuthoritative: authoritativeCatalogue, processedProducts, maintenance: maintenanceCount, retailPricesChanged: supplierPriceRows > 0,
-        supplierPriceRows, supplierPricesImported: supplierPriceRows > 0, mediaAndLinksImported: { images: productsWithImages, videos: productsWithVideos, setupLinks: productsWithSetupLinks, externalLinks: productsWithExternalLinks }, inrToBdtRate: INR_TO_BDT, pricingBasis: "supplier reseller INR only; user/pro prices ignored",
+        supplierPriceRows, supplierPricesImported: supplierPriceRows > 0, proPriceRows, proCreditInr: PRO_CREDIT_INR, proCreditInrToBdtRate: INR_TO_BDT, proResellerBdtPerCredit: proResellerPriceFromCredit(1), mediaAndLinksImported: { images: productsWithImages, videos: productsWithVideos, setupLinks: productsWithSetupLinks, externalLinks: productsWithExternalLinks }, inrToBdtRate: INR_TO_BDT, pricingBasis: "regular retail price uses supplier R as before; Pro Reseller price uses Pro credits × 22 INR × INR-to-BDT; supplier U is not used for Pro pricing",
         supplierBalance: balanceResult.ok ? (balanceResult.value.balance ?? balanceResult.value.wallet_balance ?? balanceResult.value.data?.balance ?? balanceResult.value.data?.wallet_balance ?? balanceResult.value.account?.balance ?? null) : null,
         supplierAccountType: balanceResult.ok ? (balanceResult.value.account_type ?? balanceResult.value.data?.account_type ?? null) : null,
         balanceCheckError: balanceResult.ok ? null : (balanceResult.error instanceof Error ? balanceResult.error.message : "Balance check failed"),
