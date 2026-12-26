@@ -270,9 +270,9 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
             matchedPackageIds.add(String(old.id));
           }
         }
-        for (const variant of variants as Row[]) {
+        await Promise.all((variants as Row[]).map(async (variant) => {
           const duration = durationOf(variant);
-          if (!duration) continue;
+          if (!duration) return;
           const existing = existingPackages.find((p) => p.product_id === productId &&
             (normalizeDuration(p.provider_duration) === normalizeDuration(duration) || normalizeDuration(p.duration) === normalizeDuration(duration)));
           const variantStatus = stateOf(variant);
@@ -283,13 +283,11 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
             provider_duration: duration, provider_auto_api: isAutoApi(variant), provider_status: variantState, is_active: true,
           };
           const supplierResellerPrice = priceValue(variant, ["reseller_price", "resellerPrice", "price_reseller", "reseller", "R", "r", "reseller_price_inr", "reseller_rate", "reseller_amount", "resellerRate", "resellerAmount"]);
-          // Use supplier reseller R (INR) only; U and Pro prices are ignored.
           patch.supplier_reseller_price = supplierResellerPrice;
           const retailPrice = supplierResellerPrice === null ? null : retailPriceFromResellerInr(supplierResellerPrice, duration);
           if (retailPrice !== null) patch.price = retailPrice;
           if (supplierResellerPrice !== null) supplierPriceRows++;
           if (stock !== null) patch.provider_stock = stock;
-          patch.is_active = true;
           if (existing) {
             await db(url, serviceKey, "product_packages?id=eq." + encodeURIComponent(existing.id), { method: "PATCH", body: JSON.stringify(patch) });
             matchedPackageIds.add(String(existing.id));
@@ -300,30 +298,30 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
             }) });
             addedPackages++;
           }
-        }
+        }));
       }
       const authoritativeCatalogue = merged.size === 63 && livePids.size === 63 && processedProducts === 63;
       if (authoritativeCatalogue) {
         const supplierManagedProductIds = new Set(existingProducts
           .filter((p) => ["adminpanels.to", "banti bhaiya"].includes(str(p.provider_name).toLowerCase()) || !!str(p.provider_product_id))
           .map((p) => String(p.id)));
-        for (const old of existingProducts.filter((p) => supplierManagedProductIds.has(String(p.id)) && p.is_active && !matchedProductIds.has(String(p.id)))) {
-          await db(url, serviceKey, "products?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ is_active: false, provider_status: "unavailable" }) });
-          disabledProducts++;
-        }
-        for (const old of existingPackages.filter((p) => supplierManagedProductIds.has(String(p.product_id)) && p.is_active && !matchedPackageIds.has(String(p.id)) && (!matchedProductIds.has(String(p.product_id)) || productIdsWithVariants.has(String(p.product_id))))) {
-          await db(url, serviceKey, "product_packages?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ is_active: false, provider_status: "unavailable" }) });
-          disabledPackages++;
-        }
+        const staleProducts = existingProducts.filter((p) => supplierManagedProductIds.has(String(p.id)) && p.is_active && !matchedProductIds.has(String(p.id)));
+        const stalePackages = existingPackages.filter((p) => supplierManagedProductIds.has(String(p.product_id)) && p.is_active && !matchedPackageIds.has(String(p.id)) && (!matchedProductIds.has(String(p.product_id)) || productIdsWithVariants.has(String(p.product_id))));
+        await Promise.all([
+          ...staleProducts.map((old) => db(url, serviceKey, "products?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ is_active: false, provider_status: "unavailable" }) })),
+          ...stalePackages.map((old) => db(url, serviceKey, "product_packages?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ is_active: false, provider_status: "unavailable" }) })),
+        ]);
+        disabledProducts += staleProducts.length;
+        disabledPackages += stalePackages.length;
       } else {
-        for (const old of existingProducts.filter((p) => p.provider_auto_api === true && ["adminpanels.to", "banti bhaiya"].includes(str(p.provider_name).toLowerCase()) && p.provider_product_id && !livePids.has(str(p.provider_product_id)) && p.is_active)) {
-          await db(url, serviceKey, "products?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ is_active: false, provider_status: "unavailable" }) });
-          disabledProducts++;
-        }
-        for (const old of existingPackages.filter((p) => p.provider_auto_api === true && p.provider_product_id && !livePids.has(str(p.provider_product_id)) && p.is_active)) {
-          await db(url, serviceKey, "product_packages?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ is_active: false, provider_status: "unavailable" }) });
-          disabledPackages++;
-        }
+        const staleProducts = existingProducts.filter((p) => p.provider_auto_api === true && ["adminpanels.to", "banti bhaiya"].includes(str(p.provider_name).toLowerCase()) && p.provider_product_id && !livePids.has(str(p.provider_product_id)) && p.is_active);
+        const stalePackages = existingPackages.filter((p) => p.provider_auto_api === true && p.provider_product_id && !livePids.has(str(p.provider_product_id)) && p.is_active);
+        await Promise.all([
+          ...staleProducts.map((old) => db(url, serviceKey, "products?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ is_active: false, provider_status: "unavailable" }) })),
+          ...stalePackages.map((old) => db(url, serviceKey, "product_packages?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ is_active: false, provider_status: "unavailable" }) })),
+        ]);
+        disabledProducts += staleProducts.length;
+        disabledPackages += stalePackages.length;
       }
       return Response.json({
         ok: true, supplierProducts: merged.size, addedProducts, updatedProducts, addedPackages, updatedPackages,
