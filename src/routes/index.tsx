@@ -91,6 +91,41 @@ function HomePage() {
           <Download className="h-3 w-3" /> Download APK
         </a>
       </section>
+      {enabled("categories") && (
+        <section className="mx-auto w-full max-w-6xl px-4 py-5 sm:py-7">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold tracking-tight sm:text-lg">
+                {section("categories")?.title || "Categories"}
+              </h2>
+              {section("categories")?.subtitle && (
+                <p className="mt-0.5 text-xs text-muted-foreground">{section("categories")?.subtitle}</p>
+              )}
+            </div>
+            <span className="shrink-0 text-xs text-muted-foreground">Swipe to explore →</span>
+          </div>
+          {categories.isLoading ? (
+            <div className="flex gap-2 overflow-hidden">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="h-10 w-24 shrink-0 animate-pulse rounded-full bg-surface-2" />
+              ))}
+            </div>
+          ) : (categories.data ?? []).length === 0 ? (
+            <EmptyState title="No categories yet" description="Add categories from the Admin Panel." />
+          ) : (
+            <div className="scrollbar-hide -mx-4 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 pb-2" style={{ WebkitOverflowScrolling: "touch" }}>
+              <button type="button" aria-pressed={selectedCategoryId === null} onClick={() => setSelectedCategoryId(null)} className={`panel inline-flex min-h-10 shrink-0 snap-start items-center rounded-full border px-4 py-2 text-sm font-medium ${selectedCategoryId === null ? "border-primary bg-primary/15 text-primary" : "border-border/70 bg-surface"}`}>All Products</button>
+              {categories.data!.map((c) => (
+                <button key={c.id} type="button" aria-pressed={selectedCategoryId === c.id} onClick={() => setSelectedCategoryId(c.id)} className={`panel inline-flex min-h-10 shrink-0 snap-start items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition-colors active:scale-[0.98] ${selectedCategoryId === c.id ? "border-primary bg-primary/15 text-primary" : "border-border/70 bg-surface hover:border-primary/50 hover:bg-primary/5"}`}>
+                  {c.image_url ? <img src={c.image_url} alt="" loading="lazy" className="h-5 w-5 rounded-full object-cover" /> : <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/10 text-primary"><Zap className="h-3 w-3" /></span>}
+                  <span className="whitespace-nowrap">{c.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {!selectedCategoryId && enabled("featured") && (
         <section className="mx-auto w-full max-w-7xl px-4 pb-6 pt-4 sm:pb-8 sm:pt-6">
           <div className="mb-4 flex items-end justify-between gap-3">
@@ -123,7 +158,7 @@ function HomePage() {
           )}
         </section>
       )}
-      {enabled("hero") && (
+      {!selectedCategoryId && enabled("hero") && (
         <section className="relative isolate overflow-hidden border-b border-border/60 bg-[radial-gradient(ellipse_at_top_left,hsl(var(--primary)/0.18),transparent_55%),radial-gradient(ellipse_at_bottom_right,hsl(var(--accent)/0.12),transparent_45%)]">
           <div className="pointer-events-none absolute inset-0 -z-10 opacity-[0.16] [background-image:linear-gradient(to_right,hsl(var(--border))_1px,transparent_1px),linear-gradient(to_bottom,hsl(var(--border))_1px,transparent_1px)] [background-size:36px_36px]" />
           <div className="mx-auto grid w-full max-w-6xl items-center gap-8 px-4 py-9 sm:py-14 lg:grid-cols-[1.1fr_0.9fr] lg:gap-12 lg:py-20">
@@ -195,7 +230,7 @@ function HomePage() {
         </section>
       )}
 
-      {enabled("announcement") && (settings.announcement_text || banner) && (
+      {!selectedCategoryId && enabled("announcement") && (settings.announcement_text || banner) && (
         <section className="mx-auto w-full max-w-6xl px-4 pt-8">
           <div className="panel flex items-start gap-3 border-primary/30 bg-primary/5 p-4">
             <Megaphone className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
@@ -204,41 +239,6 @@ function HomePage() {
               <p className="text-muted-foreground">{banner?.message || settings.announcement_text}</p>
             </div>
           </div>
-        </section>
-      )}
-
-      {enabled("categories") && (
-        <section className="mx-auto w-full max-w-6xl px-4 py-5 sm:py-7">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="text-base font-semibold tracking-tight sm:text-lg">
-                {section("categories")?.title || "Categories"}
-              </h2>
-              {section("categories")?.subtitle && (
-                <p className="mt-0.5 text-xs text-muted-foreground">{section("categories")?.subtitle}</p>
-              )}
-            </div>
-            <span className="shrink-0 text-xs text-muted-foreground">Swipe to explore →</span>
-          </div>
-          {categories.isLoading ? (
-            <div className="flex gap-2 overflow-hidden">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="h-10 w-24 shrink-0 animate-pulse rounded-full bg-surface-2" />
-              ))}
-            </div>
-          ) : (categories.data ?? []).length === 0 ? (
-            <EmptyState title="No categories yet" description="Add categories from the Admin Panel." />
-          ) : (
-            <div className="scrollbar-hide -mx-4 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 pb-2" style={{ WebkitOverflowScrolling: "touch" }}>
-              <button type="button" aria-pressed={selectedCategoryId === null} onClick={() => setSelectedCategoryId(null)} className={`panel inline-flex min-h-10 shrink-0 snap-start items-center rounded-full border px-4 py-2 text-sm font-medium ${selectedCategoryId === null ? "border-primary bg-primary/15 text-primary" : "border-border/70 bg-surface"}`}>All Products</button>
-              {categories.data!.map((c) => (
-                <button key={c.id} type="button" aria-pressed={selectedCategoryId === c.id} onClick={() => setSelectedCategoryId((current) => current === c.id ? null : c.id)} className={`panel inline-flex min-h-10 shrink-0 snap-start items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition-colors active:scale-[0.98] ${selectedCategoryId === c.id ? "border-primary bg-primary/15 text-primary" : "border-border/70 bg-surface hover:border-primary/50 hover:bg-primary/5"}`}>
-                  {c.image_url ? <img src={c.image_url} alt="" loading="lazy" className="h-5 w-5 rounded-full object-cover" /> : <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/10 text-primary"><Zap className="h-3 w-3" /></span>}
-                  <span className="whitespace-nowrap">{c.name}</span>
-                </button>
-              ))}
-            </div>
-          )}
         </section>
       )}
 
