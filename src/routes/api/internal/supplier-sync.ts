@@ -96,7 +96,11 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
     if (!apiKey) return Response.json({ error: "RESELLER_API_KEY is not configured" }, { status: 503 });
     if (!url || !serviceKey) return Response.json({ error: "Database service credentials are not configured" }, { status: 503 });
     try {
-      const [catalog, scan] = await Promise.all([supplier("products", apiKey), supplier("price_list", apiKey)]);
+      const [catalog, scan, balanceResult] = await Promise.all([
+        supplier("products", apiKey),
+        supplier("price_list", apiKey),
+        supplier("balance", apiKey).then((value) => ({ ok: true as const, value })).catch((error) => ({ ok: false as const, error })),
+      ]);
       const merged = new Map<string, Row>();
       for (const r of [...rowsOf(catalog), ...rowsOf(scan)]) {
         const pid = pidOf(r);
@@ -126,7 +130,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
       const existingProducts = products as Row[];
       const existingPackages = packages as Row[];
       const livePids = new Set(merged.keys());
-      let addedProducts = 0, updatedProducts = 0, addedPackages = 0, updatedPackages = 0, disabledProducts = 0, maintenanceCount = 0;
+      let addedProducts = 0, updatedProducts = 0, addedPackages = 0, updatedPackages = 0, disabledProducts = 0, maintenanceCount = 0, supplierPriceRows = 0;
       for (const [pid, supplierProduct] of merged) {
         const name = str(supplierProduct.name ?? supplierProduct.product_name);
         if (!name) continue;
@@ -184,6 +188,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           if (supplierUserPrice !== null) patch.supplier_user_price = supplierUserPrice;
           if (supplierResellerPrice !== null) patch.supplier_reseller_price = supplierResellerPrice;
           if (supplierProPrice !== null) patch.supplier_pro_price = supplierProPrice;
+          if (supplierUserPrice !== null || supplierResellerPrice !== null || supplierProPrice !== null) supplierPriceRows++;
           if (stock !== null) patch.provider_stock = stock;
           if (existing) {
             await db(url, serviceKey, "product_packages?id=eq." + encodeURIComponent(existing.id), { method: "PATCH", body: JSON.stringify(patch) });
@@ -209,7 +214,10 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
       return Response.json({
         ok: true, supplierProducts: merged.size, addedProducts, updatedProducts, addedPackages, updatedPackages,
         disabledProducts, maintenance: maintenanceCount, retailPricesChanged: false,
-        supplierPricesImported: true, mediaAndLinksImported: true,
+        supplierPriceRows, supplierPricesImported: supplierPriceRows > 0, mediaAndLinksImported: true,
+        supplierBalance: balanceResult.ok ? (balanceResult.value.balance ?? balanceResult.value.data?.balance ?? null) : null,
+        supplierAccountType: balanceResult.ok ? (balanceResult.value.account_type ?? balanceResult.value.data?.account_type ?? null) : null,
+        balanceCheckError: balanceResult.ok ? null : (balanceResult.error instanceof Error ? balanceResult.error.message : "Balance check failed"),
       });
     } catch (e) {
       console.error("Supplier sync failed", e);
