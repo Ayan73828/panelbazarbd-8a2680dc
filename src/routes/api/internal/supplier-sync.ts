@@ -23,10 +23,15 @@ const rowsOf = (v: unknown, depth = 0): Row[] => {
   if (Array.isArray(v)) return v.filter((x): x is Row => !!x && typeof x === "object" && !Array.isArray(x));
   if (typeof v !== "object") return [];
   const o = v as Row;
-  for (const k of ["products", "product_list", "productList", "all_products", "allProducts", "data", "result", "items", "catalog", "catalogue", "price_list"]) {
+  if (pidOf(o) && (o.name || o.product_name || o.productName || o.title)) return [o];
+  for (const k of ["products", "product", "product_list", "productList", "all_products", "allProducts", "data", "result", "items", "catalog", "catalogue", "price_list"]) {
     if (Array.isArray(o[k])) return rowsOf(o[k], depth + 1);
     if (o[k] && typeof o[k] === "object") { const nested = rowsOf(o[k], depth + 1); if (nested.length) return nested; }
   }
+  const values = Object.values(o).filter((x) => !!x && typeof x === "object" && !Array.isArray(x)) as Row[];
+  const mapped = values.filter((x) => pidOf(x) && (x.name || x.product_name || x.productName || x.title));
+  if (mapped.length) return mapped;
+  for (const value of values) { const nested = rowsOf(value, depth + 1); if (nested.length) return nested; }
   return [];
 };
 const stateOf = (r: Row) => {
