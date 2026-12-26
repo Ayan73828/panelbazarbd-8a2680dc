@@ -20,6 +20,7 @@ export type ProductRow = {
   is_best_seller: boolean;
   category_id: string | null;
   provider_name?: string | null;
+  provider_status?: string | null;
 };
 
 export function ProductCard({
@@ -40,6 +41,7 @@ export function ProductCard({
   const basePrice = !!product.discount_price && Number(product.discount_price) > 0 ? Number(product.discount_price) : Number(product.price);
   const displayPrice = campaignActive ? Math.round(basePrice * (1 - Number(settings.global_discount_percent) / 100) * 100) / 100 : basePrice;
   const hasDiscount = (!!product.discount_price && Number(product.discount_price) > 0) || campaignActive;
+  const maintenance = ["maintenance", "under_maintenance", "under maintenance"].includes(String(product.provider_status ?? "").trim().toLowerCase());
 
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/80 shadow-sm shadow-black/[0.03] transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/[0.08]">
@@ -59,6 +61,7 @@ export function ProductCard({
           )}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/45 via-black/10 to-transparent" />
           <div className="absolute left-2 top-2 flex flex-wrap gap-1.5 sm:left-3 sm:top-3">
+            {maintenance && <Badge variant="destructive">Maintenance</Badge>}
             {product.is_featured && (
               <Badge className="bg-primary text-primary-foreground">Featured</Badge>
             )}
@@ -98,11 +101,11 @@ export function ProductCard({
         )}
 
         <div className="mt-2 flex gap-2 border-t border-border/60 pt-3 [&_button]:min-h-10">
-          <Button asChild size="sm" className="flex-1 rounded-full">
+          {maintenance ? <Button size="sm" className="flex-1 rounded-full" disabled>Maintenance</Button> : <Button asChild size="sm" className="flex-1 rounded-full">
             <Link to="/products/$slug" params={{ slug: product.slug }} search={{ buy: "1" }}>
               <ShoppingCart className="mr-1 h-3.5 w-3.5" /> Buy Now
             </Link>
-          </Button>
+          </Button>}
           {product.demo_url && (
             <Button asChild size="sm" variant="secondary" className="rounded-full">
               <a href={product.demo_url} target="_blank" rel="noreferrer">
