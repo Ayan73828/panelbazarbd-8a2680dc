@@ -1,144 +1,179 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-type AnyRow = Record<string, any>;
-const text = (value: unknown) => String(value ?? "").trim();
-const truthy = (value: unknown) => value === true || value === 1 || ["1", "true", "yes", "maintenance", "under maintenance", "under_maintenance"].includes(text(value).toLowerCase());
-const pidOf = (row: AnyRow) => text(row.product_id ?? row.pid ?? row.provider_product_id ?? row.id);
-const durationOf = (row: AnyRow) => text(row.duration ?? row.validity ?? row.name ?? row.package_name);
-const maintenanceOf = (row: AnyRow) => {
-  const status = text(row.status ?? row.product_status ?? row.availability).toLowerCase();
-  if (truthy(row.maintenance) || status.includes("maintenance")) return "maintenance";
-  if (["out_of_stock", "out of stock", "sold_out", "unavailable"].includes(status)) return "out_of_stock";
-  if (["active", "available", "in_stock", "in stock", "running"].includes(status) || row.maintenance === 0 || row.maintenance === false || row.maintenance === "0") return "active";
-  return "";
-};
-const stockOf = (row: AnyRow) => {
-  const value = Number(row.stock ?? row.available_stock ?? row.quantity ?? row.available);
-  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
-};
-function collectRows(value: unknown, depth = 0): AnyRow[] {
-  if (depth > 4 || value == null) return [];
-  if (Array.isArray(value)) return value.filter((x): x is AnyRow => !!x && typeof x === "object" && !Array.isArray(x));
-  if (typeof value !== "object") return [];
-  const obj = value as AnyRow;
-  const direct = ["products", "data", "result", "items", "catalog", "catalogue", "price_list"];
-  for (const key of direct) {
-    if (Array.isArray(obj[key])) return collectRows(obj[key], depth + 1);
-    if (obj[key] && typeof obj[key] === "object") {
-      const nested = collectRows(obj[key], depth + 1);
-      if (nested.length) return nested;
-    }
+type Row = Record<string, any>;
+const str = (v: unknown) => String(v ?? "").trim();
+const slugify = (v: string) => v.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-").slice(0, 70);
+const pidOf = (r: Row) => str(r.product_id ?? r.pid ?? r.provider_product_id);
+const durationOf = (r: Row) => str(r.duration ?? r.validity ?? r.name ?? r.package_name);
+const rowsOf = (v: unknown, depth = 0): Row[] => {
+  if (depth > 5 || v == null) return [];
+  if (Array.isArray(v)) return v.filter((x): x is Row => !!x && typeof x === "object" && !Array.isArray(x));
+  if (typeof v !== "object") return [];
+  const o = v as Row;
+  for (const k of ["products", "data", "result", "items", "catalog", "catalogue", "price_list"]) {
+    if (Array.isArray(o[k])) return rowsOf(o[k], depth + 1);
+    if (o[k] && typeof o[k] === "object") { const nested = rowsOf(o[k], depth + 1); if (nested.length) return nested; }
   }
   return [];
-}
-async function supplierRequest(action: string, apiKey: string) {
+};
+const stateOf = (r: Row) => {
+  const s = str(r.status ?? r.product_status ?? r.availability).toLowerCase();
+  if (r.maintenance === true || r.maintenance === 1 || ["1", "true", "yes"].includes(str(r.maintenance).toLowerCase()) || s.includes("maintenance")) return "maintenance";
+  if (["out_of_stock", "out of stock", "sold_out", "unavailable"].includes(s)) return "out_of_stock";
+  if (["active", "available", "in_stock", "in stock", "running"].includes(s) || r.maintenance === false || r.maintenance === 0 || r.maintenance === "0") return "active";
+  return "unknown";
+};
+const numStock = (r: Row) => {
+  const n = Number(r.stock ?? r.available_stock ?? r.quantity ?? r.available);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+};
+async function supplier(action: string, apiKey: string, masterKey: string) {
   const body = new URLSearchParams({ api_key: apiKey, action });
   const response = await fetch("https://adminpanels.to/api/reseller_v1.php", {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    headers: { "Content-Type": "application/x-www-form-urlencoded", "x-master-key": masterKey },
     body,
     signal: AbortSignal.timeout(40_000),
   });
   const raw = await response.text();
-  let parsed: AnyRow;
-  try { parsed = JSON.parse(raw) as AnyRow; } catch { throw new Error("Supplier returned invalid JSON for " + action); }
-  if (!response.ok || text(parsed.status).toLowerCase() === "error") {
-    throw new Error(text(parsed.msg ?? parsed.message) || "Supplier " + action + " request failed");
-  }
-  return parsed;
+  let data: Row;
+  try { data = JSON.parse(raw) as Row; } catch { throw new Error("Supplier returned invalid JSON for " + action); }
+  if (!response.ok || str(data.status).toLowerCase() === "error") throw new Error(str(data.msg ?? data.message) || "Supplier " + action + " failed");
+  return data;
 }
-async function rest(url: string, service: string, path: string, init?: RequestInit) {
+async function db(url: string, key: string, path: string, init?: RequestInit) {
   const response = await fetch(url + "/rest/v1/" + path, {
     ...init,
     headers: {
-      apikey: service,
-      Authorization: "Bearer " + service,
-      "Content-Type": "application/json",
-      Prefer: "return=minimal",
+      apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json",
+      Prefer: init?.method === "POST" ? "return=representation" : "return=minimal",
       ...(init?.headers ?? {}),
     },
   });
-  if (!response.ok) throw new Error("Database sync failed (" + response.status + ")");
-  return response.status === 204 ? null : response.json();
+  if (!response.ok) throw new Error("Database request failed (" + response.status + "): " + (await response.text()).slice(0, 300));
+  if (response.status === 204) return null;
+  return response.json();
 }
+const categoryFor = (r: Row, categories: Row[]) => {
+  const name = (str(r.name) + " " + str(r.device_type) + " " + str(r.game_name) + " " + str(r.platform)).toLowerCase();
+  const pick = (q: string) => categories.find((c) => str(c.name).toLowerCase() === q.toLowerCase())?.id ?? null;
+  if (/\bios\b|iphone|ipad/.test(name)) return pick("iOS");
+  if (/windows|pc\b|computer/.test(name)) return pick("Windows");
+  if (/apk.?mod|apk mod/.test(name)) return pick("Android APK Mod");
+  if (/root/.test(name)) return pick("Android Root");
+  if (/android/.test(name) || /non.?root/.test(name)) return pick("Android Non-Root");
+  return pick("Android + iOS proxy All");
+};
 export const Route = createFileRoute("/api/internal/supplier-sync")({
   server: { handlers: { POST: async ({ request }) => {
     const expected = process.env["SUPPLIER_SYNC_CRON_SECRET"];
-    if (!expected || request.headers.get("authorization") !== "Bearer " + expected) {
-      return Response.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    if (!expected || request.headers.get("authorization") !== "Bearer " + expected) return Response.json({ error: "Unauthorized" }, { status: 401 });
     const apiKey = process.env["RESELLER_API_KEY"];
-    const supabaseUrl = process.env["SUPABASE_URL"]?.replace(/\/+$/, "");
+    const masterKey = process.env["RESELLER_MASTER_KEY"];
+    const url = process.env["SUPABASE_URL"]?.replace(/\/+$/, "");
     const serviceKey = process.env["SUPABASE_SERVICE_ROLE_KEY"] || process.env["SUPABASE_SECRET_KEY"];
-    if (!apiKey) return Response.json({ error: "RESELLER_API_KEY is not configured" }, { status: 503 });
-    if (!supabaseUrl || !serviceKey) return Response.json({ error: "Database service credentials are not configured" }, { status: 503 });
+    if (!apiKey || !masterKey) return Response.json({ error: "Supplier API credentials are not configured" }, { status: 503 });
+    if (!url || !serviceKey) return Response.json({ error: "Database service credentials are not configured" }, { status: 503 });
     try {
-      const [catalogResponse, priceResponse] = await Promise.all([
-        supplierRequest("products", apiKey),
-        supplierRequest("price_list", apiKey),
-      ]);
-      const rows = new Map<string, AnyRow>();
-      for (const item of [...collectRows(catalogResponse), ...collectRows(priceResponse)]) {
-        const pid = pidOf(item);
-        if (!pid) continue;
-        rows.set(pid, { ...(rows.get(pid) ?? {}), ...item });
+      const [catalog, scan] = await Promise.all([supplier("products", apiKey, masterKey), supplier("price_list", apiKey, masterKey)]);
+      const merged = new Map<string, Row>();
+      for (const r of [...rowsOf(catalog), ...rowsOf(scan)]) {
+        const pid = pidOf(r);
+        if (pid) merged.set(pid, { ...(merged.get(pid) ?? {}), ...r });
       }
-      if (!rows.size) throw new Error("Supplier catalogue response contained no identifiable products");
-
-      const products = await rest(supabaseUrl, serviceKey, "products?select=id,provider_product_id,provider_status");
-      const packages = await rest(supabaseUrl, serviceKey, "product_packages?select=id,product_id,duration,name,provider_product_id,provider_duration,provider_status,provider_stock");
-      let productUpdates = 0;
-      let packageUpdates = 0;
-      let maintenanceCount = 0;
-      let activeCount = 0;
-      for (const product of (products ?? []) as AnyRow[]) {
-        const supplier = rows.get(text(product.provider_product_id));
-        if (!supplier) continue;
-        const variants = Array.isArray(supplier.durations) ? supplier.durations : Array.isArray(supplier.packages) ? supplier.packages : Array.isArray(supplier.validities) ? supplier.validities : [];
-        const supplierState = maintenanceOf(supplier);
-        const variantStates = variants.map((v: AnyRow) => maintenanceOf(v)).filter(Boolean);
-        const allVariantMaintenance = variants.length > 0 && variantStates.length === variants.length && variantStates.every((v: string) => v === "maintenance");
-        const state = allVariantMaintenance ? "maintenance" : supplierState || text(product.provider_status) || "unknown";
-        await rest(supabaseUrl, serviceKey, "products?id=eq." + encodeURIComponent(product.id), {
-          method: "PATCH",
-          body: JSON.stringify({ provider_status: state }),
-        });
-        productUpdates++;
+      if (!merged.size) throw new Error("Supplier catalogue is empty or returned no product IDs");
+      const [products, packages, categories] = await Promise.all([
+        db(url, serviceKey, "products?select=*"),
+        db(url, serviceKey, "product_packages?select=*"),
+        db(url, serviceKey, "categories?select=id,name"),
+      ]);
+      const catRows = categories as Row[];
+      const existingProducts = products as Row[];
+      const existingPackages = packages as Row[];
+      const livePids = new Set(merged.keys());
+      let addedProducts = 0, updatedProducts = 0, addedPackages = 0, updatedPackages = 0, disabledProducts = 0, maintenanceCount = 0;
+      for (const [pid, supplierProduct] of merged) {
+        const name = str(supplierProduct.name ?? supplierProduct.product_name);
+        if (!name) continue;
+        const variants = Array.isArray(supplierProduct.durations) ? supplierProduct.durations : Array.isArray(supplierProduct.packages) ? supplierProduct.packages : [];
+        const state = stateOf(supplierProduct);
         if (state === "maintenance") maintenanceCount++;
-        if (state === "active") activeCount++;
-
-        for (const variant of variants as AnyRow[]) {
-          const duration = durationOf(variant).toLowerCase();
+        const categoryId = categoryFor(supplierProduct, catRows);
+        const productMatch = existingProducts.find((p) => str(p.provider_product_id) === pid && str(p.name).toLowerCase() === name.toLowerCase())
+          ?? existingProducts.find((p) => str(p.provider_product_id) === pid)
+          ?? existingProducts.find((p) => str(p.name).toLowerCase() === name.toLowerCase());
+        const image = str(supplierProduct.image ?? supplierProduct.image_url);
+        const video = str(supplierProduct.video_link ?? supplierProduct.links?.video_link ?? supplierProduct.video_file);
+        const setup = str(supplierProduct.setup_video_link ?? supplierProduct.links?.setup_video_link);
+        const updateLink = str(supplierProduct.link ?? supplierProduct.links?.link);
+        const productPatch: Row = {
+          name, provider_product_id: pid, provider_name: "adminpanels.to", provider_auto_api: true,
+          provider_status: state, is_active: true,
+        };
+        if (categoryId) productPatch.category_id = categoryId;
+        if (image) productPatch.image_url = image;
+        if (video) productPatch.demo_url = video;
+        if (setup) productPatch.setup_tutorial_url = setup;
+        if (updateLink) productPatch.tutorial_url = updateLink;
+        if (str(supplierProduct.description)) productPatch.full_description = str(supplierProduct.description);
+        if (productMatch) {
+          await db(url, serviceKey, "products?id=eq." + encodeURIComponent(productMatch.id), { method: "PATCH", body: JSON.stringify(productPatch) });
+          updatedProducts++;
+        } else {
+          const baseSlug = slugify(name) || "supplier-product-" + pid;
+          const slug = existingProducts.some((p) => p.slug === baseSlug) ? baseSlug + "-" + pid : baseSlug;
+          await db(url, serviceKey, "products", { method: "POST", body: JSON.stringify({
+            ...productPatch, slug, short_description: str(supplierProduct.description) || null,
+            features: [], images: image ? [image] : [], price: 0, discount_price: null, stock: 0,
+            status: "out_of_stock", is_featured: false, is_best_seller: false, is_demo: false, is_verified: false,
+            sort_order: existingProducts.length + addedProducts + 1,
+          }) });
+          addedProducts++;
+        }
+        const productId = productMatch?.id ?? (await db(url, serviceKey, "products?provider_product_id=eq." + encodeURIComponent(pid) + "&select=id&limit=1"))?.[0]?.id;
+        if (!productId) continue;
+        const matchedPackageIds = new Set<string>();
+        for (const variant of variants as Row[]) {
+          const duration = durationOf(variant);
           if (!duration) continue;
-          const match = (packages as AnyRow[]).find((pkg) =>
-            pkg.product_id === product.id &&
-            [pkg.provider_duration, pkg.duration, pkg.name].some((value) => text(value).toLowerCase() === duration)
-          );
-          if (!match) continue;
-          const variantState = maintenanceOf(variant) || supplierState || state;
-          const stock = stockOf(variant);
-          const patch: AnyRow = { provider_status: variantState };
+          const existing = existingPackages.find((p) => p.product_id === productId &&
+            (str(p.provider_duration).toLowerCase() === duration.toLowerCase() || str(p.duration).toLowerCase() === duration.toLowerCase()));
+          const variantState = stateOf(variant) === "unknown" ? state : stateOf(variant);
+          const stock = numStock(variant);
+          const patch: Row = {
+            product_id: productId, name: duration, duration, provider_product_id: pid,
+            provider_duration: duration, provider_auto_api: true, provider_status: variantState, is_active: true,
+          };
           if (stock !== null) patch.provider_stock = stock;
-          await rest(supabaseUrl, serviceKey, "product_packages?id=eq." + encodeURIComponent(match.id), {
-            method: "PATCH",
-            body: JSON.stringify(patch),
-          });
-          packageUpdates++;
+          if (existing) {
+            await db(url, serviceKey, "product_packages?id=eq." + encodeURIComponent(existing.id), { method: "PATCH", body: JSON.stringify(patch) });
+            matchedPackageIds.add(existing.id);
+            updatedPackages++;
+          } else {
+            await db(url, serviceKey, "product_packages", { method: "POST", body: JSON.stringify({
+              ...patch, price: 0, pro_reseller_price: null, sort_order: existingPackages.filter((p) => p.product_id === productId).length + addedPackages + 1,
+            }) });
+            addedPackages++;
+          }
+        }
+        if (variants.length) {
+          for (const old of existingPackages.filter((p) => p.product_id === productId && p.provider_product_id === pid && !matchedPackageIds.has(p.id) && !variants.some((v: Row) => durationOf(v).toLowerCase() === str(p.provider_duration || p.duration).toLowerCase()))) {
+            await db(url, serviceKey, "product_packages?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ is_active: false, provider_status: "unavailable" }) });
+          }
         }
       }
+      for (const old of existingProducts.filter((p) => p.provider_product_id && !livePids.has(str(p.provider_product_id)) && p.is_active)) {
+        await db(url, serviceKey, "products?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ is_active: false, provider_status: "unavailable" }) });
+        disabledProducts++;
+      }
       return Response.json({
-        ok: true,
-        supplierProducts: rows.size,
-        websiteProductsUpdated: productUpdates,
-        packageVariantsUpdated: packageUpdates,
-        maintenance: maintenanceCount,
-        active: activeCount,
-        pricesChanged: false,
-        visibilityFlagsChanged: false,
+        ok: true, supplierProducts: merged.size, addedProducts, updatedProducts, addedPackages, updatedPackages,
+        disabledProducts, maintenance: maintenanceCount, retailPricesChanged: false,
+        supplierPricesImported: false, mediaAndLinksImported: true,
       });
-    } catch (error) {
-      console.error("Supplier catalogue status sync failed", error);
-      return Response.json({ error: error instanceof Error ? error.message : "Supplier sync failed" }, { status: 502 });
+    } catch (e) {
+      console.error("Supplier sync failed", e);
+      return Response.json({ error: e instanceof Error ? e.message : "Supplier sync failed" }, { status: 502 });
     }
   } } }
 });
