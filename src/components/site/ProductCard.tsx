@@ -45,8 +45,8 @@ export function ProductCard({
   const hasDiscount = (!!product.discount_price && Number(product.discount_price) > 0) || campaignActive;
   const maintenance = ["maintenance", "under_maintenance", "under maintenance"].includes(String(product.provider_status ?? "").trim().toLowerCase());
   const supplierVideoUrl = String(product.demo_url ?? "").trim();
-  const directVideo = /\.(mp4|webm|ogg)(\?.*)?$/i.test(supplierVideoUrl) && hasSupplierVideo;
   const hasSupplierVideo = !!supplierVideoUrl && (() => { try { const host = new URL(supplierVideoUrl).hostname.toLowerCase(); return host !== "t.me" && !host.endsWith(".t.me"); } catch { return false; } })();
+  const directVideo = /\.(mp4|webm|ogg)(\?.*)?$/i.test(supplierVideoUrl) && hasSupplierVideo;
   const videoId = (() => {
     try {
       const url = new URL(supplierVideoUrl);
