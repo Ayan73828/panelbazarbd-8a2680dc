@@ -63,26 +63,21 @@ const numStock = (r: Row) => {
 const INR_TO_BDT = 1.345;
 const retailPriceFromReseller = (resellerInr: number, pid: string, duration: string) => {
   const cost = resellerInr * INR_TO_BDT;
-  if (pid === "133") {
-    const d = normalizeDuration(duration);
-    const phantom: Record<string, number> = {
-      "1hour": 15, "3hour": 27, "6hour": 35, "12hour": 65,
-      "24hour": 85, "3day": 130, "7day": 250, "30day": 550,
-    };
-    if (phantom[d] !== undefined) return phantom[d];
-  }
-  let margin = 8;
-  if (cost <= 20) margin = 8;
-  else if (cost <= 40) margin = 10;
-  else if (cost <= 60) margin = 12;
-  else if (cost <= 100) margin = 20;
-  else if (cost <= 150) margin = 30;
-  else if (cost <= 250) margin = 50;
-  else if (cost <= 350) margin = 70;
-  else if (cost <= 450) margin = 150;
-  else if (cost <= 700) margin = 170;
-  else margin = 200;
-  return Math.ceil((cost + margin) / 5) * 5;
+  // Margin bands are calibrated to the user's Phantom examples:
+  // low-cost short durations carry a higher percentage; mid/high-cost
+  // longer durations use a smaller percentage where the examples do so.
+  let markupPercent = 40;
+  if (cost <= 12) markupPercent = 60;
+  else if (cost <= 22) markupPercent = 43;
+  else if (cost <= 32) markupPercent = 30;
+  else if (cost <= 60) markupPercent = 21;
+  else if (cost <= 70) markupPercent = 45;
+  else if (cost <= 120) markupPercent = 15;
+  else if (cost <= 250) markupPercent = 13;
+  else if (cost <= 450) markupPercent = 45;
+  else markupPercent = 40;
+  const raw = cost * (1 + markupPercent / 100);
+  return Math.ceil(raw / 5) * 5;
 };
 async function supplier(action: string, apiKey: string) {
   const body = new URLSearchParams({ api_key: apiKey, action });
