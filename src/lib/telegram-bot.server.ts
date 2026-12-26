@@ -124,7 +124,7 @@ async function supplierResetDevices(action: "reset_providers" | "check_key" | "r
 async function hasResetDevicesPremium(chatId: number, ownerChatId?: number | null) {
   if (ownerChatId && String(chatId) === String(ownerChatId)) return true;
   const db = await admin();
-  const { data, error } = await db.from("reset_key_users").select("expires_at").eq("telegram_chat_id", chatId).maybeSingle();
+  const { data, error } = await db.from("reset_device_premium_users").select("expires_at").eq("telegram_chat_id", chatId).maybeSingle();
   if (error) throw new Error("Could not verify Reset Devices Premium access");
   return !!data && (!data.expires_at || new Date(data.expires_at).getTime() > Date.now());
 }
@@ -1027,7 +1027,7 @@ async function handleCallback(cq: any) {
     if (approveMatch) {
       const hours = Number(approveMatch[2]);
       const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
-      const { error: grantError } = await db.from("reset_key_users").upsert({
+      const { error: grantError } = await db.from("reset_device_premium_users").upsert({
         telegram_chat_id: request.telegram_chat_id, expires_at: expiresAt,
       }, { onConflict: "telegram_chat_id" });
       if (grantError) return screen(chatId, cq.message?.message_id, "Access grant failed: " + esc(grantError.message));
