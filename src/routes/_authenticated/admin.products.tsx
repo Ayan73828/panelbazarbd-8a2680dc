@@ -158,18 +158,17 @@ function ProductDialog({ value, cats, onClose, onSaved }: { value: P; cats: P[];
           <Field label="Stock"><Input type="number" min={0} value={f.stock} onChange={(e) => set("stock", e.target.value)} /></Field>
           <Field label="Sort position" hint="Lower shows first"><Input type="number" value={f.sort_order} onChange={(e) => set("sort_order", e.target.value)} /></Field>
           <div className="sm:col-span-2 space-y-2">
-            <Field label="Main photo URL" hint="Set either a main photo or a main video. Only one can be used.">
-              <Input type="url" placeholder="https://example.com/photo.jpg" value={f.image_url ?? ""} onChange={(e) => { const v = e.target.value; setF((s: P) => ({ ...s, image_url: v, ...(v.trim() ? { demo_url: "" } : {}) })); }} />
+            <Field label="Main photo URL" hint="Main product photo. It will appear below the video.">
+              <Input type="url" placeholder="https://example.com/photo.jpg" value={f.image_url ?? ""} onChange={(e) => set("image_url", e.target.value)} />
             </Field>
             {f.image_url && <div className="flex items-center gap-3 rounded-lg border p-2"><img src={f.image_url} alt="Main photo preview" className="h-20 w-20 rounded-md object-cover" /><div className="min-w-0 flex-1"><p className="text-sm font-medium">Main photo preview</p><Button type="button" variant="ghost" size="sm" onClick={() => set("image_url", "")}>Remove photo</Button></div></div>}
-            <Field label="Main video URL" hint="Set either a main video or a main photo. Only one can be used. Direct HTTPS video link (.mp4, .webm, .ogg).">
-              <Input type="url" placeholder="https://example.com/video.mp4" value={f.demo_url ?? ""} onChange={(e) => { const v = e.target.value; setF((s: P) => ({ ...s, demo_url: v, ...(v.trim() ? { image_url: "" } : {}) })); }} />
+            <Field label="Main video URL" hint="Main product video. It plays first, before the product photos. Direct HTTPS video link (.mp4, .webm, .ogg).">
+              <Input type="url" placeholder="https://example.com/video.mp4" value={f.demo_url ?? ""} onChange={(e) => set("demo_url", e.target.value)} />
             </Field>
           </div>
           <div className="sm:col-span-2"><Field label="Short description"><Input maxLength={300} value={f.short_description ?? ""} onChange={(e) => set("short_description", e.target.value)} /></Field></div>
           <div className="sm:col-span-2"><Field label="Full description"><Textarea rows={4} value={f.full_description ?? ""} onChange={(e) => set("full_description", e.target.value)} /></Field></div>
           <div className="sm:col-span-2"><Field label="Features" hint="One per line"><Textarea rows={3} value={f.features} onChange={(e) => set("features", e.target.value)} /></Field></div>
-          <div className="sm:col-span-2"><Field label="Product video URL" hint="Paste a direct HTTPS video link (.mp4, .webm, .ogg). This video appears in the product media area."><Input type="url" placeholder="https://example.com/product-video.mp4" value={f.demo_url ?? ""} onChange={(e) => set("demo_url", e.target.value)} /></Field></div>
           <Field label="Purchase / access URL" hint="Shown to buyers after order completes"><Input value={f.purchase_url ?? ""} onChange={(e) => set("purchase_url", e.target.value)} /></Field>
           <div className="sm:col-span-2"><Field label="Setup Tutorial URL" hint="YouTube, Telegram, or any https link. Shown after successful purchase on website and Telegram."><Input type="url" placeholder="https://…" value={f.setup_tutorial_url ?? ""} onChange={(e) => set("setup_tutorial_url", e.target.value)} /></Field></div>
           <SwitchField label="Visible on site" checked={!!f.is_active} onChange={(v) => set("is_active", v)} />
