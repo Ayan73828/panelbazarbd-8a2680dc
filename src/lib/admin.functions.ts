@@ -310,8 +310,8 @@ export const supplierResetKeyAction = createServerFn({ method: "POST" })
     if (email !== MAIN_ADMIN_EMAIL) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data: allowed, error } = await supabaseAdmin.from("reset_key_users").select("email").eq("email", email).maybeSingle();
-      if (error) throw new Error("Could not verify Reset Key access");
-      if (!allowed) throw new Error("Your Gmail is not authorized to use Reset Key");
+      if (error) throw new Error("Could not verify Reset Devices access");
+      if (!allowed) throw new Error("Your Gmail is not authorized to use Reset Devices");
     }
     if ((data.action === "reset_key" || data.action === "check_key") && (!data.providerId || !data.key)) {
       throw new Error("Select a provider and enter the customer key");
@@ -404,7 +404,7 @@ export const adminListResetKeyUsers = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     if (String(context.claims?.email ?? "").toLowerCase() !== MAIN_ADMIN_EMAIL) {
-      throw new Error("Only the main admin can manage Reset Key Users");
+      throw new Error("Only the main admin can manage Reset Devices Users");
     }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin.from("reset_key_users").select("email,created_at").order("created_at", { ascending: false });
@@ -417,7 +417,7 @@ export const adminAddResetKeyUser = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ email: z.string().trim().email().max(254).refine((value) => value.toLowerCase().endsWith("@gmail.com"), "Only Gmail addresses are allowed") }).parse(d))
   .handler(async ({ data, context }) => {
     if (String(context.claims?.email ?? "").toLowerCase() !== MAIN_ADMIN_EMAIL) {
-      throw new Error("Only the main admin can manage Reset Key Users");
+      throw new Error("Only the main admin can manage Reset Devices Users");
     }
     const email = data.email.trim().toLowerCase();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -431,7 +431,7 @@ export const adminRemoveResetKeyUser = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ email: z.string().trim().email().max(254) }).parse(d))
   .handler(async ({ data, context }) => {
     if (String(context.claims?.email ?? "").toLowerCase() !== MAIN_ADMIN_EMAIL) {
-      throw new Error("Only the main admin can manage Reset Key Users");
+      throw new Error("Only the main admin can manage Reset Devices Users");
     }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin.from("reset_key_users").delete().eq("email", data.email.trim().toLowerCase());
@@ -446,6 +446,6 @@ export const canCurrentUserUseResetKey = createServerFn({ method: "GET" })
     if (email === MAIN_ADMIN_EMAIL) return { allowed: true };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin.from("reset_key_users").select("email").eq("email", email).maybeSingle();
-    if (error) throw new Error("Could not verify Reset Key access");
+    if (error) throw new Error("Could not verify Reset Devices access");
     return { allowed: !!data };
   });
