@@ -131,7 +131,7 @@ async function getResetDeviceProviders(): Promise<ResetDeviceProvider[]> {
       const nested = candidate as Record<string, any>;
       const found = [nested.providers, nested.items, nested.data, nested.result].find(Array.isArray);
       if (Array.isArray(found)) { list = found; break; }
-      const entries = Object.entries(nested).filter(([id, name]) => /^\\d+$/.test(id) && typeof name === "string");
+      const entries = Object.entries(nested).filter(([id, name]) => /^\d+$/.test(id) && typeof name === "string");
       if (entries.length) { list = entries.map(([id, name]) => ({ id, name })); break; }
     }
   }
