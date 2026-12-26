@@ -323,7 +323,7 @@ function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, pac
   const campaignPercent = campaignActive ? Number(settings.global_discount_percent) : 0;
   const rawUnit = hasPk ? (sel?.provider_auto_api ? (sel?.price ?? 0) : profile?.is_pro_reseller ? (sel?.pro_reseller_price ?? 0) : (sel?.price ?? 0)) : product.unit;
   const unit = campaignPercent ? Math.round(rawUnit * (100 - campaignPercent)) / 100 : rawUnit;
-  const maxQty = Math.max(1, Math.min(20, hasPk ? (sel?.provider_auto_api ? (sel?.available ?? 20) : (sel?.available ?? 1)) : product.stock));
+  const maxQty = Math.max(0, Math.min(20, hasPk ? (sel?.provider_auto_api ? (sel?.available ?? 20) : (sel?.available ?? 1)) : product.stock));
   const discountPercent = profile?.is_reseller && !profile?.is_pro_reseller
     ? Math.min(50, Math.max(0, Number(profile.reseller_discount_percent ?? (settings as any).reseller_discount_percent ?? 7)))
     : 0;
@@ -583,7 +583,7 @@ function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, pac
                           const selectedBase = pk.provider_auto_api ? pk.price : profile?.is_pro_reseller ? (pk.pro_reseller_price ?? 0) : profile?.is_reseller ? Math.round(pk.price * (100 - discountPercent)) / 100 : pk.price;
                           const selectedPrice = campaignPercent ? Math.round(selectedBase * (100 - campaignPercent)) / 100 : selectedBase;
                           return (
-                            <option key={pk.id} value={pk.id} disabled={selectedBase <= 0 || ["maintenance", "under_maintenance", "under maintenance", "out_of_stock"].includes(String(pk.provider_status ?? "").toLowerCase())}>
+                            <option key={pk.id} value={pk.id} disabled={selectedBase <= 0 || (pk.provider_auto_api && (pk.available ?? 20) <= 0) || ["maintenance", "under_maintenance", "under maintenance", "out_of_stock"].includes(String(pk.provider_status ?? "").toLowerCase())}>
                               {pk.duration || pk.name} — {["maintenance", "under_maintenance", "under maintenance"].includes(String(pk.provider_status ?? "").toLowerCase()) ? "Maintenance" : selectedBase > 0 ? money(selectedPrice, cur) : "Pro price not set"}
                             </option>
                           );
