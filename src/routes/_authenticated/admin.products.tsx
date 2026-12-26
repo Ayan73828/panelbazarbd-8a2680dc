@@ -185,11 +185,11 @@ function ProductDialog({ value, cats, onClose, onSaved }: { value: P; cats: P[];
           <Field label="Stock"><Input type="number" min={0} value={f.stock} onChange={(e) => set("stock", e.target.value)} /></Field>
           <Field label="Sort position" hint="Lower shows first"><Input type="number" value={f.sort_order} onChange={(e) => set("sort_order", e.target.value)} /></Field>
           <div className="sm:col-span-2 space-y-2">
-            <Field label="Main product photo" hint="Tap to choose a photo from your phone gallery. Maximum 8 MB.">
+            <Field label="Main photo URL" hint="Paste the image's direct HTTPS link here. You do not need to upload from your phone gallery."><Input type="url" placeholder="https://example.com/photo.jpg" value={f.image_url ?? ""} onChange={(e) => set("image_url", e.target.value)} /></Field>
+            <Field label="Or upload main photo (optional)" hint="Use this only if you do not have an image link. Maximum 8 MB.">
               <Input type="file" accept="image/*" disabled={uploadingImage} onChange={(e) => { void uploadProductImages(e.target.files, "main"); e.currentTarget.value = ""; }} />
             </Field>
             {uploadingImage && <p className="text-sm text-muted-foreground">Uploading image…</p>}
-            <Field label="Main photo URL" hint="Paste a direct HTTPS image link, or choose a photo from your gallery above."><Input type="url" placeholder="https://example.com/photo.jpg" value={f.image_url ?? ""} onChange={(e) => set("image_url", e.target.value)} /></Field>
             {f.image_url && <div className="flex items-center gap-3 rounded-lg border p-2"><img src={f.image_url} alt="Product preview" className="h-20 w-20 rounded-md object-cover" /><div className="min-w-0 flex-1"><p className="text-sm font-medium">Main photo preview</p><Button type="button" variant="ghost" size="sm" onClick={() => set("image_url", "")}>Remove photo</Button></div></div>}
           </div>
           <div className="sm:col-span-2 space-y-2">
