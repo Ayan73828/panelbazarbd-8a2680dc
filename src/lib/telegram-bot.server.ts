@@ -946,7 +946,7 @@ async function handleCallback(cq: any) {
     if (id === "cancel") {
       await setState(chatId, "");
       return screen(chatId, cq.message?.message_id, "Reset Devices বাতিল হয়েছে।", {
-        inline_keyboard: [[{ text: "⬅️ Admin Menu (/jan)", callback_data: "adminresetdevices:open" }]],
+        inline_keyboard: [],
       });
     }
     if (id === "check" || id === "reset") {
