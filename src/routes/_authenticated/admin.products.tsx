@@ -239,18 +239,49 @@ function BulkImageDialog({ products, onClose, onSaved }: { products: P[]; onClos
     });
     if (!w.Tesseract) throw new Error("OCR engine is unavailable"); return w.Tesseract;
   };
-  const normalize = (value: string) => value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
-  const matchProduct = (text: string) => {
-    const ocr = normalize(text); if (!ocr) return "";
-    const candidates = products.map((p) => { const name = normalize(String(p.name ?? "")); if (!name || name.length < 4) return { id: p.id, score: 0 }; if (ocr.includes(name)) return { id: p.id, score: 1 }; const words = name.split(" ").filter((word: string) => word.length > 1); const hits = words.filter((word: string) => ocr.includes(word)).length; return { id: p.id, score: words.length ? hits / words.length : 0 }; }).sort((a, b) => b.score - a.score);
-    if (!candidates[0] || candidates[0].score < 0.8 || (candidates[1] && candidates[0].score - candidates[1].score < 0.2)) return ""; return candidates[0].id;
+  const normalize = (value: string) => value.toLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().replace(/\\s+/g, " ");
+  const editSimilarity = (a: string, b: string) => {
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    if (a.length > 40 || b.length > 40) return 0;
+    let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const current = [i];
+      for (let j = 1; j <= b.length; j++) current[j] = Math.min(current[j - 1] + 1, previous[j] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      previous = current;
+    }
+    return 1 - previous[b.length] / Math.max(a.length, b.length);
+  };
+  const matchProduct = (text: string, filename = "") => {
+    const ocr = normalize(text);
+    const fileText = normalize(filename.replace(/\\.[^.]+$/, ""));
+    const combined = [ocr, fileText].filter(Boolean).join(" ");
+    if (!combined) return "";
+    const candidates = products.map((p) => {
+      const name = normalize(String(p.name ?? ""));
+      if (!name || name.length < 3) return { id: p.id, score: 0 };
+      const compactName = name.replace(/ /g, "");
+      const compactText = combined.replace(/ /g, "");
+      if (combined.includes(name) || compactText.includes(compactName)) return { id: p.id, score: 1 };
+      const words = name.split(" ").filter((word: string) => word.length > 2);
+      const hits = words.map((word: string) => {
+        if (combined.includes(word)) return 1;
+        const best = combined.split(" ").filter((part) => part.length >= 3).reduce((score, part) => Math.max(score, editSimilarity(word, part)), 0);
+        return best >= 0.78 ? best : 0;
+      });
+      const tokenScore = hits.length ? hits.reduce((sum: number, hit: number) => sum + hit, 0) / hits.length : 0;
+      const phraseScore = editSimilarity(name, combined.slice(0, Math.max(name.length + 8, name.length * 2)));
+      return { id: p.id, score: Math.max(tokenScore, phraseScore * 0.85) };
+    }).sort((a, b) => b.score - a.score);
+    if (!candidates[0] || candidates[0].score < 0.68 || (candidates[1] && candidates[0].score - candidates[1].score < 0.12)) return "";
+    return candidates[0].id;
   };
   const addFiles = async (files: FileList | null) => {
     if (!files) return;
     const valid = Array.from(files).filter((file) => { if (!["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"].includes(file.type)) { toast.error(file.name + ": unsupported image format"); return false; } if (file.size > 8 * 1024 * 1024) { toast.error(file.name + ": image must be 8 MB or smaller"); return false; } return true; });
     if (!valid.length) return;
     setReading(true); setItems((current) => [...current, ...valid.map((file) => ({ file, productId: "", ocrText: "", status: "reading" as const }))]);
-    try { const Tesseract = await loadOcr(); for (const file of valid) { setProgress("Reading logo text: " + file.name); const result = await Tesseract.recognize(file, "eng", { workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js", corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5", langPath: "https://tessdata.projectnaptha.com/4.0.0" }); const text = String(result.data?.text ?? "").trim(); const productId = matchProduct(text); setItems((current) => current.map((item) => item.file === file ? { ...item, productId, ocrText: text, status: productId ? "matched" : "unmatched" } : item)); } }
+    try { const Tesseract = await loadOcr(); for (const file of valid) { setProgress("Reading logo text: " + file.name); const result = await Tesseract.recognize(file, "eng", { workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js", corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5", langPath: "https://tessdata.projectnaptha.com/4.0.0" }); const text = String(result.data?.text ?? "").trim(); const productId = matchProduct(text, file.name); setItems((current) => current.map((item) => item.file === file ? { ...item, productId, ocrText: text, status: productId ? "matched" : "unmatched" } : item)); } }
     catch (error) { toast.error("Logo text reading failed: " + errMsg(error)); setItems((current) => current.map((item) => valid.includes(item.file) && item.status === "reading" ? { ...item, status: "error" } : item)); }
     finally { setReading(false); setProgress(""); }
   };
