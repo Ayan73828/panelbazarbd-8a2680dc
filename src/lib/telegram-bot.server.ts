@@ -870,11 +870,17 @@ async function showProducts(chatId: number, messageId?: number) {
     }
   }
 
-  const available = categories.filter((category: any) => (counts.get(String(category.id)) ?? 0) > 0).sort((a: any, b: any) => String(a.name ?? "").localeCompare(String(b.name ?? ""), undefined, { sensitivity: "base" }));
-  const rows = available.map((category: any) => [
-    premiumButton({ text: `📂 ${String(category.name ?? "").trim().toUpperCase()} · ${counts.get(String(category.id))}`, callback_data: `cat:${category.id}` }, "success"),
-  ]);
-  if (allCount > 0) rows.push([premiumButton({ text: `📂 ALL · ${allCount}`, callback_data: "cat:all" }, "success")]);
+  const available = categories.filter((category: any) => (counts.get(String(category.id)) ?? 0) > 0);
+  const categoryRows = available.map((category: any) => ({
+    name: String(category.name ?? "").trim(),
+    row: [premiumButton({ text: `📂 ${String(category.name ?? "").trim().toUpperCase()} · ${counts.get(String(category.id))}`, callback_data: `cat:${category.id}` }, "success")],
+  }));
+  if (allCount > 0) categoryRows.push({
+    name: "ALL",
+    row: [premiumButton({ text: `📂 ALL · ${allCount}`, callback_data: "cat:all" }, "success")],
+  });
+  categoryRows.sort((a: any, b: any) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  const rows = categoryRows.map((item: any) => item.row);
   rows.push([premiumButton({ text: "⬅️ Back to Main Menu", callback_data: "menu:home" }, "primary")]);
   return screen(chatId, messageId, products.length ? "🛍 <b>SHOP NOW</b>\n\nপ্রথমে একটি Category বেছে নিন:" : "এখন কোনো প্রোডাক্ট নেই।", { inline_keyboard: rows });
 }
