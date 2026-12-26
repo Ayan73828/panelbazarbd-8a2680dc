@@ -182,7 +182,11 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         const image = str(supplierProduct.image ?? supplierProduct.image_url ?? supplierProduct.image_link ?? supplierProduct.thumbnail ?? supplierProduct.img ?? supplierProduct.photo);
         const video = str(supplierProduct.video_link ?? supplierProduct.video_url ?? supplierProduct.demo_url ?? supplierProduct.video ?? supplierProduct.youtube_url ?? supplierProduct.links?.video_link ?? supplierProduct.links?.video ?? supplierProduct.links?.demo ?? supplierProduct.video_file);
         const setup = str(supplierProduct.setup_video_link ?? supplierProduct.tutorial_url ?? supplierProduct.setup_link ?? supplierProduct.links?.setup_video_link ?? supplierProduct.links?.tutorial ?? supplierProduct.setup_video ?? supplierProduct.guide_url);
-        const updateLink = str(supplierProduct.link ?? supplierProduct.website ?? supplierProduct.download_url ?? supplierProduct.links?.link ?? supplierProduct.links?.download);\n        if (image) productsWithImages++;\n        if (video) productsWithVideos++;\n        if (setup) productsWithSetupLinks++;\n        if (updateLink) productsWithExternalLinks++;
+        const updateLink = str(supplierProduct.link ?? supplierProduct.website ?? supplierProduct.download_url ?? supplierProduct.links?.link ?? supplierProduct.links?.download);
+        if (image) productsWithImages++;
+        if (video) productsWithVideos++;
+        if (setup) productsWithSetupLinks++;
+        if (updateLink) productsWithExternalLinks++;
         const supplierResellerRows = variants.map((v) => ({
           price: priceValue(v, ["reseller_price", "resellerPrice", "price_reseller", "reseller", "R", "r", "reseller_price_inr", "reseller_rate", "reseller_amount", "resellerRate", "resellerAmount"]),
           duration: durationOf(v),
