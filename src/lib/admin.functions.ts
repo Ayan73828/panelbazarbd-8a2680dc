@@ -393,7 +393,7 @@ export const adminListResetKeyUsers = createServerFn({ method: "GET" })
 
 export const adminAddResetKeyUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ email: z.string().trim().email().max(254) }).parse(d))
+  .inputValidator((d) => z.object({ email: z.string().trim().email().max(254).refine((value) => value.toLowerCase().endsWith("@gmail.com"), "Only Gmail addresses are allowed") }).parse(d))
   .handler(async ({ data, context }) => {
     if (String(context.claims?.email ?? "").toLowerCase() !== MAIN_ADMIN_EMAIL) {
       throw new Error("Only the main admin can manage Reset Key Users");
