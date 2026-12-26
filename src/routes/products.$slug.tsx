@@ -262,9 +262,7 @@ function ProductDetail() {
               <div className="aspect-video overflow-hidden rounded-xl bg-black">
                 <iframe src={productVideoEmbed(p.demo_url)!} title={p.name + " product video"} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen className="h-full w-full" />
               </div>
-            ) : (
-              <a href={p.demo_url} target="_blank" rel="noreferrer" className="text-sm font-medium text-primary underline underline-offset-4">Watch product video</a>
-            )}
+            ) : null}
           </section>
         )}
         {p.full_description && (
