@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SiteLayout } from "@/components/site/SiteLayout";
@@ -50,6 +51,18 @@ function useHomeProducts() {
 function HomePage() {
   const { settings } = useSettings();
   const products = useHomeProducts();
+  const categories = useQuery({
+    queryKey: ["categories", "home"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("categories").select("id,name").order("name");
+      if (error) throw error;
+      return data ?? [];
+    },
+    staleTime: 60_000,
+  });
+  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const categoryNames = useMemo(() => new Map((categories.data ?? []).map((category) => [category.id, category.name])), [categories.data]);
+  const visibleProducts = (products.data ?? []).filter((product) => selectedCategory === "all" || product.category_id === selectedCategory);
 
   return (
     <SiteLayout>
@@ -59,18 +72,24 @@ function HomePage() {
         </a>
       </section>
       <section className="mx-auto w-full max-w-7xl px-4 pb-10 pt-3">
+        <div className="-mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-2">
+          <button type="button" onClick={() => setSelectedCategory("all")} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition ${selectedCategory === "all" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:border-primary/50"}`}>All</button>
+          {(categories.data ?? []).map((category) => (
+            <button key={category.id} type="button" onClick={() => setSelectedCategory(category.id)} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition ${selectedCategory === category.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:border-primary/50"}`}>{category.name}</button>
+          ))}
+        </div>
         {products.isLoading ? (
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
             {Array.from({ length: 8 }).map((_, i) => <ProductCardSkeleton key={i} />)}
           </div>
         ) : products.isError ? (
           <ErrorState onRetry={() => products.refetch()} />
-        ) : (products.data ?? []).length === 0 ? (
-          <EmptyState title="No panels available" description="Panels will appear here when available." />
+        ) : visibleProducts.length === 0 ? (
+          <EmptyState title={selectedCategory === "all" ? "No panels available" : "No panels in this category"} description="Panels will appear here when available." />
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
-            {(products.data ?? []).map((product) => (
-              <ProductCard key={product.id} product={product} currency={settings.currency_symbol} />
+            {visibleProducts.map((product) => (
+              <ProductCard key={product.id} product={product} categoryName={product.category_id ? categoryNames.get(product.category_id) : "Other"} currency={settings.currency_symbol} />
             ))}
           </div>
         )}
