@@ -199,7 +199,7 @@ function ProductDetail() {
           <div>
             <div className="panel group relative mx-auto aspect-[5/3] w-full max-w-[440px] overflow-hidden border-white/[0.08] bg-surface-2 shadow-glow">
               {images[active] ? (
-                <img src={images[active]} alt={p.name} fetchPriority="high" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]" />
+                <img src={images[active]} alt={p.name} fetchPriority="high" onError={(event) => { event.currentTarget.style.display = "none"; }} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]" />
               ) : (
                 <div className="flex h-full items-center justify-center text-muted-foreground"><ImageIcon className="h-10 w-10" /></div>
               )}
@@ -261,7 +261,7 @@ function ProductDetail() {
         {p.demo_url && (
           <section className="panel mt-6 p-4 sm:mt-8 sm:p-6">
             <h2 className="mb-3 text-lg font-semibold">Product Video</h2>
-            {/\\.(mp4|webm|ogg)(\\?|$)/i.test(p.demo_url) ? (
+            {/\.(mp4|webm|ogg)(\?|$)/i.test(p.demo_url) ? (
               <video src={p.demo_url} controls playsInline className="w-full max-h-[520px] rounded-xl bg-black" />
             ) : productVideoEmbed(p.demo_url) ? (
               <div className="aspect-video overflow-hidden rounded-xl bg-black">
