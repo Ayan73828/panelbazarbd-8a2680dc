@@ -249,7 +249,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
             supplierPriceRows++;
           }
           if (stock !== null) patch.provider_stock = stock;
-          patch.is_active = variantState !== "maintenance" && variantState !== "out_of_stock" && stock !== 0;
+          patch.is_active = true;
           if (existing) {
             await db(url, serviceKey, "product_packages?id=eq." + encodeURIComponent(existing.id), { method: "PATCH", body: JSON.stringify(patch) });
             matchedPackageIds.add(String(existing.id));
