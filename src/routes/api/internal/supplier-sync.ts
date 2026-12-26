@@ -200,7 +200,8 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           if (!duration) continue;
           const existing = existingPackages.find((p) => p.product_id === productId &&
             (normalizeDuration(p.provider_duration) === normalizeDuration(duration) || normalizeDuration(p.duration) === normalizeDuration(duration)));
-          const variantState = stateOf(variant) === "unknown" ? state : stateOf(variant);
+          const variantStatus = stateOf(variant);
+          const variantState = state === "maintenance" || state === "out_of_stock" ? state : variantStatus === "unknown" ? state : variantStatus;
           const stock = numStock(variant);
           const patch: Row = {
             product_id: productId, name: duration, duration, provider_product_id: pid,
