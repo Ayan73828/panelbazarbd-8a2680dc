@@ -3,8 +3,16 @@ import { createFileRoute } from "@tanstack/react-router";
 type Row = Record<string, any>;
 const str = (v: unknown) => String(v ?? "").trim();
 const slugify = (v: string) => v.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-").slice(0, 70);
-const pidOf = (r: Row) => str(r.product_id ?? r.pid ?? r.provider_product_id);
-const durationOf = (r: Row) => str(r.duration ?? r.validity ?? r.name ?? r.package_name);
+const pidOf = (r: Row) => str(r.product_id ?? r.pid ?? r.provider_product_id ?? r.id);
+const durationOf = (r: Row) => str(r.duration ?? r.validity ?? r.name ?? r.package_name ?? r.label);
+const variantsOf = (r: Row): Row[] => {
+  const source = r.durations ?? r.packages ?? r.variations ?? r.validities;
+  if (Array.isArray(source)) return source.filter((x): x is Row => !!x && typeof x === "object");
+  if (source && typeof source === "object") return Object.entries(source as Row).map(([duration, value]) =>
+    value && typeof value === "object" ? { duration, ...(value as Row) } : { duration, price: value },
+  );
+  return [];
+};
 const rowsOf = (v: unknown, depth = 0): Row[] => {
   if (depth > 5 || v == null) return [];
   if (Array.isArray(v)) return v.filter((x): x is Row => !!x && typeof x === "object" && !Array.isArray(x));
@@ -18,14 +26,16 @@ const rowsOf = (v: unknown, depth = 0): Row[] => {
 };
 const stateOf = (r: Row) => {
   const s = str(r.status ?? r.product_status ?? r.availability).toLowerCase();
-  if (r.maintenance === true || r.maintenance === 1 || ["1", "true", "yes"].includes(str(r.maintenance).toLowerCase()) || s.includes("maintenance")) return "maintenance";
+  if (r.maintenance === true || r.maintenance === 1 || r.is_maintenance === true || r.is_maintenance === 1 || ["1", "true", "yes"].includes(str(r.maintenance ?? r.is_maintenance ?? r.maintenance_status).toLowerCase()) || s.includes("maintenance")) return "maintenance";
   if (["out_of_stock", "out of stock", "sold_out", "unavailable"].includes(s)) return "out_of_stock";
   if (["active", "available", "in_stock", "in stock", "running"].includes(s) || r.maintenance === false || r.maintenance === 0 || r.maintenance === "0") return "active";
   return "unknown";
 };
 const priceValue = (r: Row, keys: string[]) => {
+  const nested = r.prices && typeof r.prices === "object" ? r.prices as Row : r.pricing && typeof r.pricing === "object" ? r.pricing as Row : {};
+  const source = { ...nested, ...r };
   for (const key of keys) {
-    const value = r[key];
+    const value = source[key];
     if (value !== null && value !== undefined && value !== "") {
       const n = Number(value);
       if (Number.isFinite(n) && n >= 0) return n;
@@ -90,8 +100,8 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         if (!pid) continue;
         const previous = merged.get(pid) ?? {};
         const next: Row = { ...previous, ...r };
-        const previousDurations = Array.isArray(previous.durations) ? previous.durations : Array.isArray(previous.packages) ? previous.packages : [];
-        const nextDurations = Array.isArray(r.durations) ? r.durations : Array.isArray(r.packages) ? r.packages : [];
+        const previousDurations = variantsOf(previous);
+        const nextDurations = variantsOf(r);
         if (previousDurations.length || nextDurations.length) {
           const byDuration = new Map<string, Row>();
           for (const variant of [...previousDurations, ...nextDurations] as Row[]) {
@@ -117,7 +127,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
       for (const [pid, supplierProduct] of merged) {
         const name = str(supplierProduct.name ?? supplierProduct.product_name);
         if (!name) continue;
-        const variants = Array.isArray(supplierProduct.durations) ? supplierProduct.durations : Array.isArray(supplierProduct.packages) ? supplierProduct.packages : [];
+        const variants = variantsOf(supplierProduct);
         const state = stateOf(supplierProduct);
         if (state === "maintenance") maintenanceCount++;
         const categoryId = categoryFor(supplierProduct, catRows);
