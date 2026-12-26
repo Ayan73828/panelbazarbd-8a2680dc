@@ -61,47 +61,6 @@ const numStock = (r: Row) => {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
 };
 const INR_TO_BDT = 1.345;
-const PHANTOM_DURATION_MARKUP: Array<{ maxHours: number; markupPercent: number }> = [
-  { maxHours: 1, markupPercent: 65 },
-  { maxHours: 3, markupPercent: 28 },
-  { maxHours: 6, markupPercent: 30 },
-  { maxHours: 12, markupPercent: 22 },
-  { maxHours: 24, markupPercent: 47 },
-  { maxHours: 72, markupPercent: 15 },
-  { maxHours: 168, markupPercent: 13 },
-  { maxHours: 720, markupPercent: 45 },
-];
-const durationHours = (value: string) => {
-  const s = str(value).toLowerCase().replace(/,/g, ".");
-  const amount = Number(s.match(/[0-9]+(?:\\.[0-9]+)?/)?.[0]);
-  if (!Number.isFinite(amount) || amount <= 0) return null;
-  if (/month|30\\s*d/.test(s)) return amount * 720;
-  if (/year/.test(s)) return amount * 8760;
-  if (/week|7\\s*d/.test(s)) return amount * 168;
-  if (/day|\\bd\\b/.test(s)) return amount * 24;
-  if (/minute|min/.test(s)) return amount / 60;
-  if (/hour|\\bhr?\\b|\\bh\\b/.test(s)) return amount;
-  return null;
-};
-const markupForDuration = (duration: string) => {
-  const hours = durationHours(duration);
-  if (hours === null) return 28;
-  const exact = PHANTOM_DURATION_MARKUP.find((row) => row.maxHours === hours);
-  if (exact) return exact.markupPercent;
-  const upperIndex = PHANTOM_DURATION_MARKUP.findIndex((row) => row.maxHours >= hours);
-  if (upperIndex <= 0) return PHANTOM_DURATION_MARKUP[0].markupPercent;
-  if (upperIndex < 0) return PHANTOM_DURATION_MARKUP[PHANTOM_DURATION_MARKUP.length - 1].markupPercent;
-  const lower = PHANTOM_DURATION_MARKUP[upperIndex - 1];
-  const upper = PHANTOM_DURATION_MARKUP[upperIndex];
-  const ratio = (hours - lower.maxHours) / (upper.maxHours - lower.maxHours);
-  return lower.markupPercent + (upper.markupPercent - lower.markupPercent) * ratio;
-};
-const retailPriceFromReseller = (resellerInr: number, _pid: string, duration: string) => {
-  const costBdt = resellerInr * INR_TO_BDT;
-  const markupPercent = markupForDuration(duration);
-  const rawRetail = costBdt * (1 + markupPercent / 100);
-  return Math.round(rawRetail / 5) * 5;
-};
 async function supplier(action: string, apiKey: string) {
   const body = new URLSearchParams({ api_key: apiKey, action });
   const response = await fetch("https://adminpanels.to/api/reseller_v1.php", {
@@ -204,13 +163,6 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         if (video) productsWithVideos++;
         if (setup) productsWithSetupLinks++;
         if (updateLink) productsWithExternalLinks++;
-        const supplierResellerRows = variants.map((v) => ({
-          price: priceValue(v, ["reseller_price", "resellerPrice", "price_reseller", "reseller", "R", "r", "reseller_price_inr", "reseller_rate", "reseller_amount", "resellerRate", "resellerAmount"]),
-          duration: durationOf(v),
-        })).filter((v): v is { price: number; duration: string } => v.price !== null && !!v.duration);
-        const productRetailPrice = supplierResellerRows.length
-          ? Math.min(...supplierResellerRows.map((v) => retailPriceFromReseller(v.price, pid, v.duration)))
-          : null;
         const productPatch: Row = {
           name, provider_product_id: pid, provider_name: "adminpanels.to", provider_auto_api: true,
           provider_status: state, is_active: true, category_id: null,
@@ -232,7 +184,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           const slug = existingProducts.some((p) => p.slug === baseSlug) ? baseSlug + "-" + pid : baseSlug;
           await db(url, serviceKey, "products", { method: "POST", body: JSON.stringify({
             ...productPatch, slug, short_description: str(supplierProduct.description) || null,
-            features: [], images: image ? [image] : [], price: productRetailPrice ?? 0, discount_price: null, stock: 0,
+            features: [], images: image ? [image] : [], price: 0, discount_price: null, stock: 0,
             status: "out_of_stock", is_featured: false, is_best_seller: false, is_demo: false, is_verified: false,
             sort_order: existingProducts.length + addedProducts + 1,
           }) });
@@ -261,8 +213,10 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
             provider_duration: duration, provider_auto_api: true, provider_status: variantState, is_active: true,
           };
           const supplierResellerPrice = priceValue(variant, ["reseller_price", "resellerPrice", "price_reseller", "reseller", "R", "r", "reseller_price_inr", "reseller_rate", "reseller_amount", "resellerRate", "resellerAmount"]);
-          // Keep supplier quote metadata separate from customer-facing website pricing.
+          // Keep all supplier quotes separate from customer-facing website pricing.
+          patch.supplier_user_price = priceValue(variant, ["user_price", "userPrice", "price_user", "U", "u"]);
           patch.supplier_reseller_price = supplierResellerPrice;
+          patch.supplier_pro_price = priceValue(variant, ["pro_price", "proPrice", "price_pro", "Pro", "pro"]);
           if (supplierResellerPrice !== null) supplierPriceRows++;
           if (stock !== null) patch.provider_stock = stock;
           patch.is_active = true;
