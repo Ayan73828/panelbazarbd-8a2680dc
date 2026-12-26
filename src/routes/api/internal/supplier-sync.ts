@@ -183,10 +183,15 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         const video = str(supplierProduct.video_link ?? supplierProduct.video_url ?? supplierProduct.demo_url ?? supplierProduct.video ?? supplierProduct.youtube_url ?? supplierProduct.links?.video_link ?? supplierProduct.links?.video ?? supplierProduct.links?.demo ?? supplierProduct.video_file);
         const setup = str(supplierProduct.setup_video_link ?? supplierProduct.tutorial_url ?? supplierProduct.setup_link ?? supplierProduct.links?.setup_video_link ?? supplierProduct.links?.tutorial ?? supplierProduct.setup_video ?? supplierProduct.guide_url);
         const updateLink = str(supplierProduct.link ?? supplierProduct.website ?? supplierProduct.download_url ?? supplierProduct.links?.link ?? supplierProduct.links?.download);
+        const supplierResellerPrices = variants.map((v) => priceValue(v, ["reseller_price", "resellerPrice", "price_reseller", "reseller", "R", "r", "reseller_price_inr", "reseller_rate", "reseller_amount", "resellerRate", "resellerAmount"])).filter((v): v is number => v !== null);
+        const productRetailPrice = supplierResellerPrices.length
+          ? Math.min(...supplierResellerPrices.map((v, i) => retailPriceFromReseller(v, pid, durationOf(variants[i] ?? {}))))
+          : null;
         const productPatch: Row = {
           name, provider_product_id: pid, provider_name: "adminpanels.to", provider_auto_api: true,
-          provider_status: state, is_active: state !== "maintenance" && state !== "out_of_stock",
+          provider_status: state, is_active: true,
         };
+        if (productRetailPrice !== null) productPatch.price = productRetailPrice;
         const productStock = numStock(supplierProduct);
         if (productStock !== null) productPatch.provider_stock = productStock;
         if (categoryId) productPatch.category_id = categoryId;
