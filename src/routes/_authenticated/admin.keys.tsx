@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_authenticated/admin/keys")({
   component: AdminKeys,
 });
 
-type Pkg = { id: string; name: string; duration: string; price: number; is_active: boolean; sort_order: number };
+type Pkg = { id: string; name: string; duration: string; price: number; is_active: boolean; sort_order: number; supplier_pro_price?: number | null; pro_reseller_price?: number | null };
 type Key = { id: string; key_value: string; is_used: boolean; used_at: string | null; order_id: string | null; package_id: string | null };
 
 function AdminKeys() {
@@ -33,7 +33,7 @@ function AdminKeys() {
     queryKey: ["admin", "packages", pid],
     enabled: !!pid,
     queryFn: async () => {
-      const { data, error } = await db.from("product_packages").select("id,name,duration,price,is_active,sort_order").eq("product_id", pid).order("sort_order", { ascending: true });
+      const { data, error } = await db.from("product_packages").select("id,name,duration,price,is_active,sort_order,supplier_pro_price,pro_reseller_price").eq("product_id", pid).order("sort_order", { ascending: true });
       if (error) throw error;
       return (data ?? []) as Pkg[];
     },
@@ -141,6 +141,10 @@ function PkgRow({ p, keys, selected, onSelect, onChanged }: { p: Pkg; keys: Key[
       <div className="flex items-center gap-2">
         <Input className="h-11 flex-1 text-base" value={name} onChange={(e) => setName(e.target.value)} aria-label="Package name" />
         <Input className="h-11 w-24 text-base" type="number" min={0} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Price" />
+      </div>
+      <div className="grid grid-cols-2 gap-2 rounded-lg bg-surface-2 p-2 text-xs">
+        <div><span className="block text-muted-foreground">Supplier Pro Credit</span><strong>{p.supplier_pro_price == null ? "—" : Number(p.supplier_pro_price).toLocaleString("en-US") + " Credit"}</strong></div>
+        <div><span className="block text-muted-foreground">Pro Reseller Price</span><strong>{p.pro_reseller_price == null ? "Not set" : "৳" + Number(p.pro_reseller_price).toFixed(2)}</strong></div>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span>Key: {avail} available / {keys.length} total</span>
