@@ -33,7 +33,6 @@ export function ProductCard({
   currency: string;
 }) {
   const { settings } = useSettings();
-  const [videoFailed, setVideoFailed] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const campaignActive = settings.global_discount_enabled === "true"
     && Number(settings.global_discount_percent) > 0
@@ -44,29 +43,13 @@ export function ProductCard({
   const displayPrice = campaignActive ? Math.round(basePrice * (1 - Number(settings.global_discount_percent) / 100) * 100) / 100 : basePrice;
   const hasDiscount = (!!product.discount_price && Number(product.discount_price) > 0) || campaignActive;
   const maintenance = ["maintenance", "under_maintenance", "under maintenance"].includes(String(product.provider_status ?? "").trim().toLowerCase());
-  const supplierVideoUrl = String(product.demo_url ?? "").trim();
-  const hasSupplierVideo = !!supplierVideoUrl && (() => { try { const host = new URL(supplierVideoUrl).hostname.toLowerCase(); return host !== "t.me" && !host.endsWith(".t.me"); } catch { return false; } })();
-  const directVideo = /\.(mp4|webm|ogg)(\?.*)?$/i.test(supplierVideoUrl) && hasSupplierVideo;
-  const videoId = (() => {
-    try {
-      const url = new URL(supplierVideoUrl);
-      if (url.hostname.includes("youtu.be")) return url.pathname.slice(1);
-      if (url.hostname.includes("youtube.com")) return url.searchParams.get("v") || url.pathname.match(/\/(?:embed|shorts)\/([^/?]+)/)?.[1] || "";
-    } catch { /* Not a YouTube URL. */ }
-    return "";
-  })();
-  const videoEmbedUrl = videoId ? `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=1&loop=1&playlist=${videoId}&controls=0&modestbranding=1` : "";
-  const playableVideoUrl = directVideo ? `/api/media/video?url=${encodeURIComponent(supplierVideoUrl)}` : "";
+
 
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/80 shadow-sm shadow-black/[0.03] transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/[0.08]">
       <Link to="/products/$slug" params={{ slug: product.slug }} className="block">
         <div className="relative aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-muted/70 via-surface-2 to-primary/10">
-          {!videoFailed && directVideo ? (
-            <video key={supplierVideoUrl} src={playableVideoUrl} autoPlay muted loop playsInline preload="metadata" onError={() => setVideoFailed(true)} aria-label={product.name} className="h-full w-full object-cover" />
-          ) : (!videoFailed && videoEmbedUrl) ? (
-            <iframe src={videoEmbedUrl} title={product.name} loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" className="pointer-events-none h-full w-full border-0" />
-          ) : product.image_url && !imageFailed ? (
+          {product.image_url && !imageFailed ? (
             <img referrerPolicy="no-referrer" src={product.image_url} alt={product.name} loading="lazy" onError={() => setImageFailed(true)} className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.07]" />
           ) : (
             <div className="flex h-full items-center justify-center text-muted-foreground"><ImageIcon className="h-8 w-8" /></div>
