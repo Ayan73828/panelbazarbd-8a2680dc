@@ -1,10 +1,10 @@
-alter table public.reset_key_users
+alter table public.reset_device_premium_users
   add column if not exists telegram_chat_id bigint,
   add column if not exists expires_at timestamptz,
   add column if not exists approved_by uuid;
 
-create unique index if not exists reset_key_users_telegram_chat_id_uidx
-  on public.reset_key_users (telegram_chat_id)
+create unique index if not exists reset_device_premium_users_telegram_chat_id_uidx
+  on public.reset_device_premium_users (telegram_chat_id)
   where telegram_chat_id is not null;
 
 create table if not exists public.reset_device_requests (
