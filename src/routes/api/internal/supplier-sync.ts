@@ -279,7 +279,6 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           const retailPrice = supplierResellerPrice === null ? null : retailPriceFromResellerInr(supplierResellerPrice, duration);
           if (retailPrice !== null) patch.price = retailPrice;
           if (supplierResellerPrice !== null) supplierPriceRows++;
-          if (supplierResellerPrice !== null) supplierPriceRows++;
           if (stock !== null) patch.provider_stock = stock;
           patch.is_active = true;
           if (existing) {
