@@ -70,7 +70,7 @@ const mediaUrls = (...values: unknown[]): string[] => {
     if (depth > 4 || value == null) return;
     if (typeof value === "string") {
       const url = value.trim();
-      if (/^https?:\\/\\//i.test(url)) found.push(url);
+      if (/^https?:\/\//i.test(url)) found.push(url);
       return;
     }
     if (Array.isArray(value)) { for (const item of value) visit(item, depth + 1); return; }
