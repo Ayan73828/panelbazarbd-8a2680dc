@@ -147,8 +147,9 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         const state = stateOf(supplierProduct);
         if (state === "maintenance") maintenanceCount++;
         const categoryId = categoryFor(supplierProduct, catRows);
-        const productMatch = existingProducts.find((p) => p.provider_auto_api === true && str(p.provider_product_id) === pid)
-          ?? existingProducts.filter((p) => normalizeName(p.name) === normalizeName(name)).sort((a, b) => Number(!!b.is_active) - Number(!!a.is_active))[0];
+        const productMatch = existingProducts.filter((p) => normalizeName(p.name) === normalizeName(name))
+          .sort((a, b) => Number(!!b.is_active) - Number(!!a.is_active) || Number(!!b.provider_auto_api) - Number(!!a.provider_auto_api))[0]
+          ?? existingProducts.find((p) => p.provider_auto_api === true && str(p.provider_product_id) === pid);
         const image = str(supplierProduct.image ?? supplierProduct.image_url);
         const video = str(supplierProduct.video_link ?? supplierProduct.links?.video_link ?? supplierProduct.video_file);
         const setup = str(supplierProduct.setup_video_link ?? supplierProduct.links?.setup_video_link);
