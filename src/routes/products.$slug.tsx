@@ -17,7 +17,7 @@ import { effectivePrice, money } from "@/lib/site";
 import { playMoneyDeduct } from "@/lib/sounds";
 import { addCartItem } from "@/lib/cart";
 import { telegramNotifyEvent } from "@/lib/telegram-notifications.functions";
-import { productImageSrc, productVideoSrc } from "@/lib/product-media";
+import { productImageSrc, productVideoEmbedSrc, productVideoSrc } from "@/lib/product-media";
 
 const productQuery = (slug: string) =>
   queryOptions({
@@ -125,7 +125,7 @@ function ProductDetail() {
   const [active, setActive] = useState(0);
   const [mainImageFailed, setMainImageFailed] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
-  const videoSrc = productVideoSrc(typeof p?.demo_url === "string" ? p.demo_url : "");
+  const rawVideoUrl = typeof p?.demo_url === "string" ? p.demo_url : "";\n  const videoSrc = productVideoSrc(rawVideoUrl);\n  const videoEmbedSrc = productVideoEmbedSrc(rawVideoUrl);
   useEffect(() => { setMainImageFailed(false); setVideoFailed(false); setActive(0); }, [p?.id, p?.image_url, p?.demo_url]);
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
