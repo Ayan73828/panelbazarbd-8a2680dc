@@ -851,7 +851,7 @@ async function showProducts(chatId: number, messageId?: number) {
   const activeCategoryIds = new Set(categories.map((category: any) => String(category.id)));
   const targetCategory = categories.find(isAndroidIosProxyAllCategory);
   const counts = new Map<string, number>();
-  let otherCount = 0;
+  let allCount = 0;
 
   for (const product of products) {
     const categoryId = product.category_id ? String(product.category_id) : "";
@@ -860,21 +860,21 @@ async function showProducts(chatId: number, messageId?: number) {
         const targetId = String(targetCategory.id);
         counts.set(targetId, (counts.get(targetId) ?? 0) + 1);
       } else {
-        // Keep it visible in OTHERS if the intended category is not configured.
-        otherCount++;
+        // Keep it visible in ALL if the intended category is not configured.
+        allCount++;
       }
     } else if (categoryId && activeCategoryIds.has(categoryId)) {
       counts.set(categoryId, (counts.get(categoryId) ?? 0) + 1);
     } else {
-      otherCount++;
+      allCount++;
     }
   }
 
-  const available = categories.filter((category: any) => (counts.get(String(category.id)) ?? 0) > 0);
+  const available = categories.filter((category: any) => (counts.get(String(category.id)) ?? 0) > 0).sort((a: any, b: any) => String(a.name ?? "").localeCompare(String(b.name ?? ""), undefined, { sensitivity: "base" }));
   const rows = available.map((category: any) => [
     premiumButton({ text: `📂 ${String(category.name ?? "").trim().toUpperCase()} · ${counts.get(String(category.id))}`, callback_data: `cat:${category.id}` }, "success"),
   ]);
-  if (otherCount > 0) rows.push([premiumButton({ text: `📂 OTHERS · ${otherCount}`, callback_data: "cat:others" }, "success")]);
+  if (allCount > 0) rows.push([premiumButton({ text: `📂 ALL · ${allCount}`, callback_data: "cat:all" }, "success")]);
   rows.push([premiumButton({ text: "⬅️ Back to Main Menu", callback_data: "menu:home" }, "primary")]);
   return screen(chatId, messageId, products.length ? "🛍 <b>SHOP NOW</b>\n\nপ্রথমে একটি Category বেছে নিন:" : "এখন কোনো প্রোডাক্ট নেই।", { inline_keyboard: rows });
 }
@@ -885,16 +885,17 @@ async function showCategoryProducts(chatId: number, categoryId: string, messageI
   const category = categories.find((item: any) => String(item.id) === categoryId);
   const categoryIsTarget = Boolean(category && isAndroidIosProxyAllCategory(category));
 
-  const selectedProducts = categoryId === "others"
+  const selectedProducts = categoryId === "all" || categoryId === "others"
     ? products.filter((product: any) =>
-        (!product.category_id || !activeCategoryIds.has(String(product.category_id))) && !isAimhackFfAll(product))
+        (!product.category_id || !activeCategoryIds.has(String(product.category_id))) && (!isAimhackFfAll(product) || !categories.some(isAndroidIosProxyAllCategory)))
     : categoryIsTarget
       ? products.filter((product: any) =>
           String(product.category_id ?? "") === categoryId || isAimhackFfAll(product))
       : products.filter((product: any) => String(product.category_id ?? "") === categoryId);
 
-  const categoryName = categoryId === "others" ? "OTHERS" : String(category?.name ?? "");
+  const categoryName = categoryId === "all" || categoryId === "others" ? "ALL" : String(category?.name ?? "");
   if (!categoryName) return showProducts(chatId, messageId);
+  selectedProducts.sort((a: any, b: any) => String(a.name ?? "").localeCompare(String(b.name ?? ""), undefined, { sensitivity: "base" }));
   if (!selectedProducts.length) return screen(chatId, messageId, `📂 <b>${esc(categoryName.toUpperCase())}</b>\n\nএই Category-তে এখন কোনো Product নেই।`, { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Categories", callback_data: "menu:products" }, "primary")]] });
   const rows = selectedProducts.map((p: any) => [premiumButton({ text: `🛍️ ${String(p.name ?? "").trim()}`, callback_data: `p:${p.id}` }, "success")]);
   rows.push([premiumButton({ text: "⬅️ Back to Categories", callback_data: "menu:products" }, "primary")]);
