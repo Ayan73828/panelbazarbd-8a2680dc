@@ -200,7 +200,7 @@ function ProductDetail() {
           <div>
             <div className="panel group relative mx-auto aspect-[5/3] w-full max-w-[440px] overflow-hidden border-white/[0.08] bg-surface-2 shadow-glow">
               {images[active] && !mainImageFailed ? (
-                <img src={images[active]} alt={p.name} fetchPriority="high" onError={() => setMainImageFailed(true)} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]" />
+                <img referrerPolicy="no-referrer" src={images[active]} alt={p.name} fetchPriority="high" onError={() => setMainImageFailed(true)} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]" />
               ) : (
                 <div className="flex h-full items-center justify-center text-muted-foreground"><ImageIcon className="h-10 w-10" /></div>
               )}
@@ -209,7 +209,7 @@ function ProductDetail() {
               <div className="mt-3 flex gap-2 overflow-x-auto">
                 {images.map((src, i) => (
                   <button key={src + i} onClick={() => { setActive(i); setMainImageFailed(false); }} className={`h-16 w-20 shrink-0 overflow-hidden rounded-lg border ${i === active ? "border-primary" : "border-border"}`}>
-                    <img src={src} alt="" className="h-full w-full object-cover" />
+                    <img referrerPolicy="no-referrer" src={src} alt="" className="h-full w-full object-cover" />
                   </button>
                 ))}
               </div>
