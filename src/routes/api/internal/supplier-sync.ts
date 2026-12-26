@@ -11,7 +11,7 @@ const normalizeDuration = (v: unknown) => str(v).toLowerCase()
 const pidOf = (r: Row) => str(r.product_id ?? r.productId ?? r.pid ?? r.provider_product_id ?? r.id);
 const durationOf = (r: Row) => str(r.duration ?? r.duration_name ?? r.durationName ?? r.validity ?? r.name ?? r.package_name ?? r.label);
 const variantsOf = (r: Row): Row[] => {
-  const source = r.durations ?? r.packages ?? r.variations ?? r.validities;
+  const source = r.durations ?? r.packages ?? r.variations ?? r.validities ?? r.duration_list ?? r.price_list;
   if (Array.isArray(source)) return source.filter((x): x is Row => !!x && typeof x === "object");
   if (source && typeof source === "object") return Object.entries(source as Row).map(([duration, value]) =>
     value && typeof value === "object" ? { duration, ...(value as Row) } : { duration, price: value },
@@ -35,7 +35,7 @@ const rowsOf = (v: unknown, depth = 0): Row[] => {
   return [];
 };
 const stateOf = (r: Row) => {
-  const s = str(r.status ?? r.product_status ?? r.availability).toLowerCase();
+  const s = str(r.status ?? r.product_status ?? r.availability ?? r.availability_status ?? r.stock_status).toLowerCase();
   const maintenance = str(r.maintenance ?? r.is_maintenance ?? r.maintenance_status).toLowerCase();
   if (["1", "true", "yes", "maintenance", "under_maintenance", "under maintenance"].includes(maintenance) || s.includes("maintenance")) return "maintenance";
   if (["out_of_stock", "out of stock", "sold_out", "unavailable", "not available"].includes(s) || s.includes("out of stock") || s.includes("sold out") || s.includes("unavailable")) return "out_of_stock";
@@ -183,9 +183,12 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         const video = str(supplierProduct.video_link ?? supplierProduct.video_url ?? supplierProduct.demo_url ?? supplierProduct.video ?? supplierProduct.youtube_url ?? supplierProduct.links?.video_link ?? supplierProduct.links?.video ?? supplierProduct.links?.demo ?? supplierProduct.video_file);
         const setup = str(supplierProduct.setup_video_link ?? supplierProduct.tutorial_url ?? supplierProduct.setup_link ?? supplierProduct.links?.setup_video_link ?? supplierProduct.links?.tutorial ?? supplierProduct.setup_video ?? supplierProduct.guide_url);
         const updateLink = str(supplierProduct.link ?? supplierProduct.website ?? supplierProduct.download_url ?? supplierProduct.links?.link ?? supplierProduct.links?.download);
-        const supplierResellerPrices = variants.map((v) => priceValue(v, ["reseller_price", "resellerPrice", "price_reseller", "reseller", "R", "r", "reseller_price_inr", "reseller_rate", "reseller_amount", "resellerRate", "resellerAmount"])).filter((v): v is number => v !== null);
-        const productRetailPrice = supplierResellerPrices.length
-          ? Math.min(...supplierResellerPrices.map((v, i) => retailPriceFromReseller(v, pid, durationOf(variants[i] ?? {}))))
+        const supplierResellerRows = variants.map((v) => ({
+          price: priceValue(v, ["reseller_price", "resellerPrice", "price_reseller", "reseller", "R", "r", "reseller_price_inr", "reseller_rate", "reseller_amount", "resellerRate", "resellerAmount"]),
+          duration: durationOf(v),
+        })).filter((v): v is { price: number; duration: string } => v.price !== null && !!v.duration);
+        const productRetailPrice = supplierResellerRows.length
+          ? Math.min(...supplierResellerRows.map((v) => retailPriceFromReseller(v.price, pid, v.duration)))
           : null;
         const productPatch: Row = {
           name, provider_product_id: pid, provider_name: "adminpanels.to", provider_auto_api: true,
@@ -208,7 +211,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           const slug = existingProducts.some((p) => p.slug === baseSlug) ? baseSlug + "-" + pid : baseSlug;
           await db(url, serviceKey, "products", { method: "POST", body: JSON.stringify({
             ...productPatch, slug, short_description: str(supplierProduct.description) || null,
-            features: [], images: image ? [image] : [], price: 0, discount_price: null, stock: 0,
+            features: [], images: image ? [image] : [], price: productRetailPrice ?? 0, discount_price: null, stock: 0,
             status: "out_of_stock", is_featured: false, is_best_seller: false, is_demo: false, is_verified: false,
             sort_order: existingProducts.length + addedProducts + 1,
           }) });
