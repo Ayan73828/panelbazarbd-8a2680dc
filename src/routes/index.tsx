@@ -60,7 +60,7 @@ function HomePage() {
     },
     staleTime: 60_000,
   });
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>("all_devices");
   const categoryNames = useMemo(() => new Map((categories.data ?? []).map((category) => [category.id, category.name])), [categories.data]);
   const visibleProducts = (products.data ?? []).filter((product) => {
     if (selectedCategory === "all") return true;
@@ -99,7 +99,7 @@ function HomePage() {
         ) : products.isError ? (
           <ErrorState onRetry={() => products.refetch()} />
         ) : visibleProducts.length === 0 ? (
-          <EmptyState title={selectedCategory === "all" ? "No panels available" : "No panels in this category"} description="Panels will appear here when available." />
+          <EmptyState title={selectedCategory === "all_devices" ? "No panels available" : "No panels in this category"} description="Panels will appear here when available." />
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
             {visibleProducts.map((product) => (
