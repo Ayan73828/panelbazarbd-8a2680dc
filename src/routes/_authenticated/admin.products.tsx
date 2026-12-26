@@ -102,7 +102,44 @@ function AdminProducts() {
 function ProductDialog({ value, cats, onClose, onSaved }: { value: P; cats: P[]; onClose: () => void; onSaved: () => void }) {
   const [f, setF] = useState<P>(value);
   const [saving, setSaving] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
   const set = (k: string, v: unknown) => setF((s: P) => ({ ...s, [k]: v }));
+  const uploadMedia = async (file: File, kind: "photo" | "video") => {
+    const isPhoto = kind === "photo";
+    const allowed = isPhoto
+      ? ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]
+      : ["video/mp4", "video/webm", "video/ogg"];
+    if (!allowed.includes(file.type)) {
+      toast.error(isPhoto ? "Choose a JPG, PNG, WEBP, GIF or AVIF image" : "Choose an MP4, WEBM or OGG video");
+      return;
+    }
+    const maxBytes = isPhoto ? 8 * 1024 * 1024 : 100 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      toast.error(isPhoto ? "Photo must be 8 MB or smaller" : "Video must be 100 MB or smaller");
+      return;
+    }
+    const setter = isPhoto ? setUploadingPhoto : setUploadingVideo;
+    setter(true);
+    try {
+      const bucket = isPhoto ? "product-images" : "product-videos";
+      const extension = file.name.split(".").pop()?.toLowerCase() || (isPhoto ? "jpg" : "mp4");
+      const path = `products/${f.id || "new"}/${Date.now()}-${crypto.randomUUID()}.${extension}`;
+      const { data, error } = await db.storage.from(bucket).upload(path, file, {
+        cacheControl: "31536000",
+        contentType: file.type,
+        upsert: false,
+      });
+      if (error) throw error;
+      const { data: publicData } = db.storage.from(bucket).getPublicUrl(data.path);
+      set(isPhoto ? "image_url" : "demo_url", publicData.publicUrl);
+      toast.success(isPhoto ? "Main photo uploaded" : "Main video uploaded");
+    } catch (error) {
+      toast.error(errMsg(error));
+    } finally {
+      setter(false);
+    }
+  };
   const save = async () => {
     if (!f.name.trim()) { toast.error("Name is required"); return; }
     const price = Number(f.price);
@@ -157,14 +194,16 @@ function ProductDialog({ value, cats, onClose, onSaved }: { value: P; cats: P[];
           <Field label="Discount price" hint="Optional"><Input type="number" min={0} step="0.01" value={f.discount_price} onChange={(e) => set("discount_price", e.target.value)} /></Field>
           <Field label="Stock"><Input type="number" min={0} value={f.stock} onChange={(e) => set("stock", e.target.value)} /></Field>
           <Field label="Sort position" hint="Lower shows first"><Input type="number" value={f.sort_order} onChange={(e) => set("sort_order", e.target.value)} /></Field>
-          <div className="sm:col-span-2 space-y-2">
-            <Field label="Main photo URL" hint="Main product photo. It will appear below the video.">
-              <Input type="url" placeholder="https://example.com/photo.jpg" value={f.image_url ?? ""} onChange={(e) => set("image_url", e.target.value)} />
+          <div className="sm:col-span-2 space-y-3">
+            <Field label="Main Photo" hint="Choose a photo from your phone gallery. JPG, PNG, WEBP, GIF or AVIF · max 8 MB.">
+              <Input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" disabled={uploadingPhoto || saving} onChange={(e) => { const file = e.target.files?.[0]; if (file) void uploadMedia(file, "photo"); e.currentTarget.value = ""; }} />
             </Field>
-            {f.image_url && <div className="flex items-center gap-3 rounded-lg border p-2"><img src={f.image_url} alt="Main photo preview" className="h-20 w-20 rounded-md object-cover" /><div className="min-w-0 flex-1"><p className="text-sm font-medium">Main photo preview</p><Button type="button" variant="ghost" size="sm" onClick={() => set("image_url", "")}>Remove photo</Button></div></div>}
-            <Field label="Main video URL" hint="Main product video. It plays first, before the product photos. Direct HTTPS video link (.mp4, .webm, .ogg).">
-              <Input type="url" placeholder="https://example.com/video.mp4" value={f.demo_url ?? ""} onChange={(e) => set("demo_url", e.target.value)} />
+            {f.image_url && <div className="flex items-center gap-3 rounded-lg border p-2"><img src={f.image_url} alt="Main photo preview" className="h-20 w-20 rounded-md object-cover" /><div className="min-w-0 flex-1"><p className="text-sm font-medium">Main photo selected</p><Button type="button" variant="ghost" size="sm" onClick={() => set("image_url", "")}>Remove photo</Button></div></div>}
+            <Field label="Main Video" hint="Choose a video from your phone gallery. MP4, WEBM or OGG · max 100 MB. Video appears first.">
+              <Input type="file" accept="video/mp4,video/webm,video/ogg" disabled={uploadingVideo || saving} onChange={(e) => { const file = e.target.files?.[0]; if (file) void uploadMedia(file, "video"); e.currentTarget.value = ""; }} />
             </Field>
+            {f.demo_url && <div className="flex items-center justify-between gap-3 rounded-lg border p-2"><video src={f.demo_url} controls playsInline preload="metadata" className="max-h-28 max-w-[180px] rounded-md" /><div className="min-w-0 flex-1"><p className="text-sm font-medium">Main video selected</p><Button type="button" variant="ghost" size="sm" onClick={() => set("demo_url", "")}>Remove video</Button></div></div>}
+            {(uploadingPhoto || uploadingVideo) && <p className="text-xs text-muted-foreground">Uploading media… please wait.</p>}
           </div>
           <div className="sm:col-span-2"><Field label="Short description"><Input maxLength={300} value={f.short_description ?? ""} onChange={(e) => set("short_description", e.target.value)} /></Field></div>
           <div className="sm:col-span-2"><Field label="Full description"><Textarea rows={4} value={f.full_description ?? ""} onChange={(e) => set("full_description", e.target.value)} /></Field></div>
@@ -177,7 +216,7 @@ function ProductDialog({ value, cats, onClose, onSaved }: { value: P; cats: P[];
         </div>
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={save} disabled={saving}>{saving ? "Saving…" : "Save product"}</Button>
+          <Button onClick={save} disabled={saving || uploadingPhoto || uploadingVideo}>{saving ? "Saving…" : "Save product"}</Button>
         </div>
       </DialogContent>
     </Dialog>
