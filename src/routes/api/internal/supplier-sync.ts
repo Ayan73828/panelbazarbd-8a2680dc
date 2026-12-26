@@ -258,7 +258,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
             updatedPackages++;
           } else {
             await db(url, serviceKey, "product_packages", { method: "POST", body: JSON.stringify({
-              ...patch, price: 0, sort_order: existingPackages.filter((p) => p.product_id === productId).length + addedPackages + 1,
+              ...patch, price: retailPrice ?? 0, sort_order: existingPackages.filter((p) => p.product_id === productId).length + addedPackages + 1,
             }) });
             addedPackages++;
           }
