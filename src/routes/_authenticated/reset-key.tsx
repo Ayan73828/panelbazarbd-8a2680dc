@@ -26,12 +26,14 @@ function extractProviders(response: unknown): Provider[] {
       const nested = candidate as Record<string, unknown>;
       const found = [nested.providers, nested.items, nested.data, nested.result].find(Array.isArray);
       if (Array.isArray(found)) { list = found; break; }
+      const entries = Object.entries(nested).filter(([id, name]) => /^\\d+$/.test(id) && typeof name === "string");
+      if (entries.length) { list = entries.map(([id, name]) => ({ id, name })); break; }
     }
   }
   const parsed = list.map((item) => {
     const row = item as Record<string, unknown>;
     const id = Number(row.provider_id ?? row.id ?? row.product_id);
-    const name = String(row.name ?? row.hack ?? row.product_name ?? knownProviders[id] ?? "").trim();
+    const name = String(row.name ?? row.hack ?? row.hack_name ?? row.provider_name ?? row.product_name ?? row.provider ?? knownProviders[id] ?? "").trim();
     return { id, name };
   }).filter((item) => Number.isInteger(item.id) && item.id > 0 && item.name);
   const unique = new Map<number, Provider>(parsed.map((item) => [item.id, item]));
