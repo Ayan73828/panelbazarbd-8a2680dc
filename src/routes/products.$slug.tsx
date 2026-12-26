@@ -292,18 +292,15 @@ function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, pac
   const { user, profile, refresh } = useAuth();
   const { settings } = useSettings();
   const cur = settings.currency_symbol;
-  const publicResellerPercent = Math.min(50, Math.max(0, Number((settings as any).reseller_discount_percent ?? 7)));
-  const allowedPriceViews = [["normal", "Normal"], ["reseller", "Normal Reseller"], ["pro", "Pro Reseller"]] as const;
+  const allowedPriceViews = [["normal", "Normal"], ["pro", "Pro Reseller"]] as const;
   const comparePrice = (pkg: Pkg) => priceView === "pro"
     ? (pkg.pro_reseller_price && pkg.pro_reseller_price > 0 ? pkg.pro_reseller_price : null)
-    : priceView === "reseller"
-      ? Math.round(pkg.price * (100 - publicResellerPercent)) / 100
-      : pkg.price;
+    : pkg.price;
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
   const [pkgId, setPkgId] = useState("");
-  const [priceView, setPriceView] = useState<"normal" | "reseller" | "pro" | null>(null);
+  const [priceView, setPriceView] = useState<"normal" | "pro" | null>(null);
   const [priceListOpen, setPriceListOpen] = useState(false);
   const [qty, setQty] = useState(1);
   useEffect(() => {
@@ -331,13 +328,7 @@ function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, pac
   const rawUnit = hasPk ? (sel?.provider_auto_api ? (sel?.price ?? 0) : profile?.is_pro_reseller ? (sel?.pro_reseller_price ?? 0) : (sel?.price ?? 0)) : product.unit;
   const unit = campaignPercent ? Math.round(rawUnit * (100 - campaignPercent)) / 100 : rawUnit;
   const maxQty = Math.max(0, Math.min(20, hasPk ? (sel?.provider_auto_api ? (sel?.available ?? 20) : (sel?.available ?? 1)) : product.stock));
-  const discountPercent = profile?.is_reseller && !profile?.is_pro_reseller
-    ? Math.min(50, Math.max(0, Number(profile.reseller_discount_percent ?? (settings as any).reseller_discount_percent ?? 7)))
-    : 0;
-  // Reseller pricing applies to every package, including supplier API packages.
-  const discountEligible = discountPercent > 0;
-  const resellerUnit = discountEligible ? Math.round(rawUnit * (100 - discountPercent)) / 100 : rawUnit;
-  const effectiveUnit = campaignPercent ? Math.round(resellerUnit * (100 - campaignPercent)) / 100 : resellerUnit;
+  const effectiveUnit = campaignPercent ? Math.round(rawUnit * (100 - campaignPercent)) / 100 : rawUnit;
   const originalTotal = rawUnit * qty;
   const baseTotal = effectiveUnit * qty;
   const couponDiscount = couponApplied ? Number(couponApplied.discount) : 0;
@@ -512,11 +503,9 @@ function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, pac
               {["Price List", "Review", "Create Account"].map((label, i) => <div key={label} className={`flex-1 rounded-full py-1 text-center text-[10px] font-semibold ${step >= i + 1 ? "bg-primary text-primary-foreground" : "bg-surface-2 text-muted-foreground"}`}>{i + 1}. {label}</div>)}
             </div>
             {step === 1 && <div className="space-y-3">
-              <p className="font-semibold">সব Reseller Tier-এর Public Price List</p>
+              <p className="font-semibold">Normal / Pro Reseller Price List</p>
               {hasPk ? <div className="max-h-64 space-y-2 overflow-y-auto">
                 {packages.map((pk) => {
-                  const resellerBase = Math.round(pk.price * (100 - publicResellerPercent)) / 100;
-                  const resellerPrice = campaignPercent ? Math.round(resellerBase * (100 - campaignPercent)) / 100 : resellerBase;
                   const proBase = Number(pk.pro_reseller_price ?? 0);
                   const proPrice = campaignPercent && proBase > 0 ? Math.round(proBase * (100 - campaignPercent)) / 100 : proBase;
                   return <button key={pk.id} type="button" onClick={() => setPkgId(pk.id)} className={`w-full rounded-xl border p-3 text-left ${pkgId === pk.id ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border"}`}>
@@ -524,9 +513,8 @@ function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, pac
                     {pk.provider_auto_api ? (
                       <span className="mt-2 block rounded-lg bg-surface-2 p-2 text-center text-sm"><span className="block text-muted-foreground">Price</span><b className="mt-1 block">{money(pk.price, cur)}</b></span>
                     ) : (
-                      <span className="mt-2 grid grid-cols-3 gap-2 text-center text-[11px]">
+                      <span className="mt-2 grid grid-cols-2 gap-2 text-center text-[11px]">
                         <span className="rounded-lg bg-surface-2 p-2"><span className="block text-muted-foreground">Normal</span><b className="mt-1 block">{money(pk.price, cur)}</b></span>
-                        <span className="rounded-lg bg-surface-2 p-2"><span className="block text-muted-foreground">Reseller</span><b className="mt-1 block">{money(resellerPrice, cur)}</b></span>
                         <span className="rounded-lg bg-surface-2 p-2"><span className="block text-muted-foreground">Pro</span><b className="mt-1 block">{proPrice > 0 ? money(proPrice, cur) : "—"}</b></span>
                       </span>
                     )}
@@ -534,14 +522,14 @@ function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, pac
                 })}
               </div> : <div className="flex justify-between rounded-lg bg-surface-2 p-3"><span>Product price</span><strong>{money(unit, cur)}</strong></div>}
               <div className="flex items-center justify-between"><span className="font-medium">Quantity</span><div className="flex items-center gap-3"><Button type="button" size="icon" variant="secondary" onClick={() => setQty((q) => Math.max(1, q - 1))}>−</Button><strong>{qty}</strong><Button type="button" size="icon" variant="secondary" onClick={() => setQty((q) => Math.min(maxQty, q + 1))}>+</Button></div></div>
-              {!sel?.provider_auto_api && <p className="text-xs text-muted-foreground">Reseller / Pro price প্রযোজ্য হবে সংশ্লিষ্ট membership Active থাকলে।</p>}
+              {!sel?.provider_auto_api && <p className="text-xs text-muted-foreground">Pro price প্রযোজ্য হবে Pro Reseller membership Active থাকলে।</p>}
             </div>}
             {step === 2 && <div className="space-y-3 rounded-lg bg-surface-2 p-4">
               <p className="font-semibold">আপনার Price List</p>
               <div className="flex justify-between gap-3"><span className="text-muted-foreground">Product</span><strong className="text-right">{product.name}</strong></div>
               {sel && <div className="flex justify-between gap-3"><span className="text-muted-foreground">Validity</span><strong>{sel.duration || sel.name}</strong></div>}
               <div className="flex justify-between"><span className="text-muted-foreground">{sel?.provider_auto_api ? "Price" : "Normal price"}</span><strong>{money(unit, cur)}</strong></div>
-              {sel && !sel.provider_auto_api && <><div className="flex justify-between"><span className="text-muted-foreground">Normal Reseller price</span><strong>{money(campaignPercent ? Math.round(Math.round(sel.price * (100 - publicResellerPercent)) / 100 * (100 - campaignPercent)) / 100 : Math.round(sel.price * (100 - publicResellerPercent)) / 100, cur)}</strong></div><div className="flex justify-between"><span className="text-muted-foreground">Pro Reseller price</span><strong>{Number(sel.pro_reseller_price ?? 0) > 0 ? money(campaignPercent ? Math.round(Number(sel.pro_reseller_price) * (100 - campaignPercent)) / 100 : Number(sel.pro_reseller_price), cur) : "Not set"}</strong></div></>}
+              {sel && !sel.provider_auto_api && <div className="flex justify-between"><span className="text-muted-foreground">Pro Reseller price</span><strong>{Number(sel.pro_reseller_price ?? 0) > 0 ? money(campaignPercent ? Math.round(Number(sel.pro_reseller_price) * (100 - campaignPercent)) / 100 : Number(sel.pro_reseller_price), cur) : "Not set"}</strong></div>}
               <div className="flex justify-between"><span className="text-muted-foreground">Quantity</span><strong>{qty}</strong></div>
               <div className="flex justify-between border-t border-border pt-3 text-base"><span className="font-bold">Total</span><strong className="text-primary">{money(unit * qty, cur)}</strong></div>
             </div>}
@@ -587,7 +575,7 @@ function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, pac
                       >
                         <option value="">Select an option</option>
                         {packages.map((pk) => {
-                          const selectedBase = profile?.is_pro_reseller ? (pk.pro_reseller_price ?? pk.price) : profile?.is_reseller ? Math.round(pk.price * (100 - discountPercent)) / 100 : pk.price;
+                          const selectedBase = profile?.is_pro_reseller ? (pk.pro_reseller_price ?? pk.price) : pk.price;
                           const selectedPrice = campaignPercent ? Math.round(selectedBase * (100 - campaignPercent)) / 100 : selectedBase;
                           return (
                             <option key={pk.id} value={pk.id} disabled={selectedBase <= 0 || (pk.provider_auto_api && (pk.available ?? 20) <= 0) || ["maintenance", "under_maintenance", "under maintenance", "out_of_stock"].includes(String(pk.provider_status ?? "").toLowerCase())}>
