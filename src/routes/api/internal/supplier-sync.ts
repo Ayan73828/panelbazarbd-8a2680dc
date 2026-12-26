@@ -87,7 +87,9 @@ const mediaUrls = (...values: unknown[]): string[] => {
 const isLikelyVideoUrl = (value: string) => {
   try {
     const url = new URL(value);
-    return /(^|\\.)youtube\\.com$/i.test(url.hostname) || /(^|\\.)youtu\\.be$/i.test(url.hostname) || /\\.(mp4|webm|ogg|m3u8)$/i.test(url.pathname);
+    const host = url.hostname.toLowerCase();
+    const path = url.pathname.toLowerCase();
+    return host === "youtu.be" || host === "youtube.com" || host.endsWith(".youtube.com") || [".mp4", ".webm", ".ogg", ".m3u8"].some((ext) => path.endsWith(ext));
   } catch { return false; }
 };
 const INR_TO_BDT = 1.345;
@@ -218,7 +220,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           supplierProduct.video_file, supplierProduct.video_preview, supplierProduct.preview_video, supplierProduct.demo_video,
           supplierProduct.videos, supplierProduct.media?.videos, supplierProduct.links?.video_link, supplierProduct.links?.video,
         );
-        const video = videoCandidates.find((url) => !/(^|\\.)t\\.me$/i.test(new URL(url).hostname))
+        const video = videoCandidates.find((value) => { const host = new URL(value).hostname.toLowerCase(); return host !== "t.me" && !host.endsWith(".t.me"); })
           ?? mediaUrls(supplierProduct.demo_url).find(isLikelyVideoUrl) ?? "";
         const setup = str(supplierProduct.setup_video_link ?? supplierProduct.tutorial_url ?? supplierProduct.setup_link ?? supplierProduct.links?.setup_video_link ?? supplierProduct.links?.tutorial ?? supplierProduct.setup_video ?? supplierProduct.guide_url);
         const updateLink = str(supplierProduct.link ?? supplierProduct.website ?? supplierProduct.download_url ?? supplierProduct.links?.link ?? supplierProduct.links?.download);
