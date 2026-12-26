@@ -113,18 +113,6 @@ export const Route = createFileRoute("/products/$slug")({
   ),
 });
 
-function productVideoEmbed(url: string) {
-  try {
-    const parsed = new URL(url);
-    if (parsed.hostname.includes("youtu.be")) return `https://www.youtube-nocookie.com/embed/${parsed.pathname.slice(1)}`;
-    if (parsed.hostname.includes("youtube.com")) {
-      const id = parsed.searchParams.get("v") || parsed.pathname.match(/\/(?:embed|shorts)\/([^/?]+)/)?.[1];
-      return id ? `https://www.youtube-nocookie.com/embed/${id}` : null;
-    }
-  } catch { /* Ignore invalid video URLs. */ }
-  return null;
-}
-
 function ProductDetail() {
   const { slug } = Route.useParams();
   const { buy } = Route.useSearch();
@@ -133,14 +121,9 @@ function ProductDetail() {
   const { profile } = useAuth();
   const cur = settings.currency_symbol;
   const images = p ? [p.image_url, ...(p.images ?? [])].filter((x): x is string => !!x) : [];
-  const demoUrl = String(p?.demo_url ?? "").trim();
-  const isTelegramLink = (() => { try { const host = new URL(demoUrl).hostname.toLowerCase(); return host === "t.me" || host.endsWith(".t.me"); } catch { return true; } })();
-  const directVideo = !isTelegramLink && /\.(mp4|webm|ogg)(\?.*)?$/i.test(demoUrl);
-  const proxiedVideoUrl = directVideo ? `/api/media/video?url=${encodeURIComponent(demoUrl)}` : "";
   const [active, setActive] = useState(0);
   const [mainImageFailed, setMainImageFailed] = useState(false);
-  const [mainVideoFailed, setMainVideoFailed] = useState(false);
-  useEffect(() => { setMainVideoFailed(false); setMainImageFailed(false); setActive(0); }, [p?.id, p?.demo_url, p?.image_url]);
+  useEffect(() => { setMainImageFailed(false); setActive(0); }, [p?.id, p?.image_url]);
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
 
@@ -205,11 +188,7 @@ function ProductDetail() {
         <div className="grid items-start gap-5 sm:gap-7 lg:grid-cols-2 lg:gap-10">
           <div>
             <div className="panel group relative mx-auto aspect-[5/3] w-full max-w-[440px] overflow-hidden border-white/[0.08] bg-surface-2 shadow-glow">
-              {directVideo && !mainVideoFailed ? (
-                <video key={demoUrl} src={proxiedVideoUrl} controls autoPlay muted loop playsInline preload="metadata" onError={() => setMainVideoFailed(true)} className="h-full w-full object-contain bg-black" />
-              ) : !isTelegramLink && demoUrl && !mainVideoFailed && productVideoEmbed(demoUrl) ? (
-                <iframe src={productVideoEmbed(demoUrl)!} title={p.name + " video"} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="h-full w-full" />
-              ) : images[active] && !mainImageFailed ? (
+              {images[active] && !mainImageFailed ? (
                 <img referrerPolicy="no-referrer" src={images[active]} alt={p.name} fetchPriority="high" onError={() => setMainImageFailed(true)} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]" />
               ) : (
                 <div className="flex h-full items-center justify-center text-muted-foreground"><ImageIcon className="h-10 w-10" /></div>
