@@ -2,7 +2,7 @@ import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-ro
 import { queryOptions, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, ExternalLink, ImageIcon, ShoppingCart } from "lucide-react";
+import { CheckCircle2, ImageIcon, ShoppingCart } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { ProductCard, type ProductRow } from "@/components/site/ProductCard";
@@ -178,10 +178,6 @@ function ProductDetail() {
   return (
     <SiteLayout>
       <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:py-8">
-        <nav className="mb-5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <Link to="/products" className="hover:text-foreground">Products</Link>
-          {cat && <> / <Link to="/products" search={{ category: cat.slug }} className="hover:text-foreground">{cat.name}</Link></>}
-        </nav>
         <div className="grid items-start gap-5 sm:gap-7 lg:grid-cols-2 lg:gap-10">
           <div>
             <div className="panel group relative mx-auto aspect-[5/3] w-full max-w-[440px] overflow-hidden border-white/[0.08] bg-surface-2 shadow-glow">
@@ -203,7 +199,6 @@ function ProductDetail() {
           </div>
           <div className="space-y-5 rounded-2xl border border-white/[0.07] bg-gradient-to-b from-white/[0.035] to-transparent p-4 sm:p-6 lg:sticky lg:top-24">
             <div className="flex flex-wrap gap-2">
-              {cat && <Badge variant="secondary">{cat.name}</Badge>}
               {p.is_featured && <Badge>Featured</Badge>}
               {p.is_best_seller && <Badge variant="outline">Best Seller</Badge>}
               {maintenance && <Badge variant="destructive">Maintenance</Badge>}
@@ -234,11 +229,6 @@ function ProductDetail() {
                 </Button>}
               </>
             )}
-            {p.demo_url && (
-              <Button asChild size="lg" variant="secondary" className="h-12 w-full rounded-full">
-                <a href={p.demo_url} target="_blank" rel="noreferrer">View Demo <ExternalLink className="ml-2 h-4 w-4" /></a>
-              </Button>
-            )}
             {p.features?.length > 0 && (
               <div className="panel p-4">
                 <h2 className="mb-3 font-semibold">Features</h2>
@@ -251,6 +241,16 @@ function ProductDetail() {
             )}
           </div>
         </div>
+        {p.demo_url && (
+          <section className="panel mt-6 p-4 sm:mt-8 sm:p-6">
+            <h2 className="mb-3 text-lg font-semibold">Product Video</h2>
+            {/\.(mp4|webm|ogg)(\?|$)/i.test(p.demo_url) ? (
+              <video src={p.demo_url} controls playsInline className="w-full max-h-[520px] rounded-xl bg-black" />
+            ) : (
+              <a href={p.demo_url} target="_blank" rel="noreferrer" className="text-sm font-medium text-primary underline underline-offset-4">Watch product video</a>
+            )}
+          </section>
+        )}
         {p.full_description && (
           <section className="panel mt-6 p-4 sm:mt-8 sm:p-6">
             <h2 className="mb-3 text-lg font-semibold">Description</h2>
