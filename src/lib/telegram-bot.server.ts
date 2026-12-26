@@ -900,76 +900,68 @@ function normalizeTelegramCatalogName(value: unknown) {
   return String(value ?? "").toUpperCase().replace(/[^A-Z0-9]+/g, "");
 }
 
-function isAimhackFfAll(product: any) {
-  const name = normalizeTelegramCatalogName(product?.name);
-  return name.includes("AIMHACKFFALL") || (name.includes("AIMHACK") && name.includes("OTHERS"));
-}
+const TELEGRAM_CATEGORY_ORDER = [
+  { id: "ios", name: "iOS", emoji: "🍎" },
+  { id: "android_nonroot", name: "ANDROID NON ROOT", emoji: "📱" },
+  { id: "android_root", name: "ANDROID ROOT", emoji: "🔓" },
+  { id: "all_devices", name: "FOR ALL DEVICE", emoji: "🌐" },
+  { id: "pc", name: "PC", emoji: "💻" },
+  { id: "others", name: "OTHERS", emoji: "📦" },
+] as const;
 
-function isAndroidIosProxyAllCategory(category: any) {
-  const name = normalizeTelegramCatalogName(category?.name);
-  return name.includes("ANDROID") && name.includes("IOS") && name.includes("PROXY") && name.includes("ALL");
+function telegramProductCategory(product: any): string {
+  const name = normalizeTelegramCatalogName(product?.name);
+  if (name.includes("IOS") || name.includes("IPHONE") || name.includes("IPAD")) return "ios";
+  if (name.includes("PC") || name.includes("WINDOWS")) return "pc";
+  if (name.includes("ALLDEVICE") || name.includes("FORALLDEVICE")) return "all_devices";
+  // Check NONROOT before ROOT because the normalized NONROOT name also contains ROOT.
+  if (name.includes("NONROOT") || name.includes("NONROOTANDROID")) return "android_nonroot";
+  if (name.includes("ROOT")) return "android_root";
+  return "others";
 }
 
 async function showProducts(chatId: number, messageId?: number) {
-  const { categories, products } = await getTelegramCatalog();
-  const activeCategoryIds = new Set(categories.map((category: any) => String(category.id)));
-  const targetCategory = categories.find(isAndroidIosProxyAllCategory);
+  const { products } = await getTelegramCatalog();
   const counts = new Map<string, number>();
-  let allCount = 0;
-
   for (const product of products) {
-    const categoryId = product.category_id ? String(product.category_id) : "";
-    if (isAimhackFfAll(product)) {
-      if (targetCategory) {
-        const targetId = String(targetCategory.id);
-        counts.set(targetId, (counts.get(targetId) ?? 0) + 1);
-      } else {
-        // Keep it visible in ALL if the intended category is not configured.
-        allCount++;
-      }
-    } else if (categoryId && activeCategoryIds.has(categoryId)) {
-      counts.set(categoryId, (counts.get(categoryId) ?? 0) + 1);
-    } else {
-      allCount++;
-    }
+    const categoryId = telegramProductCategory(product);
+    counts.set(categoryId, (counts.get(categoryId) ?? 0) + 1);
   }
 
-  const available = categories.filter((category: any) => (counts.get(String(category.id)) ?? 0) > 0);
-  const categoryRows = available.map((category: any) => ({
-    name: String(category.name ?? "").trim(),
-    row: [premiumButton({ text: `📂 ${String(category.name ?? "").trim().toUpperCase()} · ${counts.get(String(category.id))}`, callback_data: `cat:${category.id}` }, "success")],
-  }));
-  if (allCount > 0) categoryRows.push({
-    name: "ALL",
-    row: [premiumButton({ text: `📂 ALL · ${allCount}`, callback_data: "cat:all" }, "success")],
-  });
-  categoryRows.sort((a: any, b: any) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
-  const rows = categoryRows.map((item: any) => item.row);
+  const rows = TELEGRAM_CATEGORY_ORDER
+    .filter((category) => (counts.get(category.id) ?? 0) > 0)
+    .map((category) => [{
+      ...premiumButton({
+        text: `${category.emoji} ${category.name} · ${counts.get(category.id)}`,
+        callback_data: `cat:${category.id}`,
+      }, "success"),
+    }]);
   rows.push([premiumButton({ text: "⬅️ Back to Main Menu", callback_data: "menu:home" }, "primary")]);
-  return screen(chatId, messageId, products.length ? "🛍 <b>SHOP NOW</b>\n\nপ্রথমে একটি Category বেছে নিন:" : "এখন কোনো প্রোডাক্ট নেই।", { inline_keyboard: rows });
+  return screen(chatId, messageId,
+    products.length ? "🛍 <b>SHOP NOW</b>\n\nপ্রথমে আপনার Device Category বেছে নিন:" : "এখন কোনো প্রোডাক্ট নেই।",
+    { inline_keyboard: rows });
 }
 
 async function showCategoryProducts(chatId: number, categoryId: string, messageId?: number) {
-  const { categories, products } = await getTelegramCatalog();
-  const activeCategoryIds = new Set(categories.map((item: any) => String(item.id)));
-  const category = categories.find((item: any) => String(item.id) === categoryId);
-  const categoryIsTarget = Boolean(category && isAndroidIosProxyAllCategory(category));
+  const { products } = await getTelegramCatalog();
+  const category = TELEGRAM_CATEGORY_ORDER.find((item) => item.id === categoryId);
+  if (!category) return showProducts(chatId, messageId);
 
-  const selectedProducts = categoryId === "all" || categoryId === "others"
-    ? products.filter((product: any) =>
-        (!product.category_id || !activeCategoryIds.has(String(product.category_id))) && (!isAimhackFfAll(product) || !categories.some(isAndroidIosProxyAllCategory)))
-    : categoryIsTarget
-      ? products.filter((product: any) =>
-          String(product.category_id ?? "") === categoryId || isAimhackFfAll(product))
-      : products.filter((product: any) => String(product.category_id ?? "") === categoryId);
+  const selectedProducts = products
+    .filter((product: any) => telegramProductCategory(product) === categoryId)
+    .sort((a: any, b: any) => String(a.name ?? "").localeCompare(String(b.name ?? ""), undefined, { sensitivity: "base" }));
 
-  const categoryName = categoryId === "all" || categoryId === "others" ? "ALL" : String(category?.name ?? "");
-  if (!categoryName) return showProducts(chatId, messageId);
-  selectedProducts.sort((a: any, b: any) => String(a.name ?? "").localeCompare(String(b.name ?? ""), undefined, { sensitivity: "base" }));
-  if (!selectedProducts.length) return screen(chatId, messageId, `📂 <b>${esc(categoryName.toUpperCase())}</b>\n\nএই Category-তে এখন কোনো Product নেই।`, { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Categories", callback_data: "menu:products" }, "primary")]] });
-  const rows = selectedProducts.map((p: any) => [premiumButton({ text: `🛍️ ${String(p.name ?? "").trim()}`, callback_data: `p:${p.id}` }, "success")]);
+  if (!selectedProducts.length) {
+    return screen(chatId, messageId, `📂 <b>${category.name}</b>\n\nএই Category-তে এখন কোনো Product নেই।`, {
+      inline_keyboard: [[premiumButton({ text: "⬅️ Back to Categories", callback_data: "menu:products" }, "primary")],
+      ],
+    });
+  }
+  const rows = selectedProducts.map((product: any) => [
+    premiumButton({ text: `🛍️ ${String(product.name ?? "").trim()}`, callback_data: `p:${product.id}` }, "success"),
+  ]);
   rows.push([premiumButton({ text: "⬅️ Back to Categories", callback_data: "menu:products" }, "primary")]);
-  return screen(chatId, messageId, `📂 <b>${esc(categoryName.toUpperCase())}</b>\n\nআপনার Product বেছে নিন:`, { inline_keyboard: rows });
+  return screen(chatId, messageId, `📂 <b>${category.name}</b>\n\nআপনার Product বেছে নিন:`, { inline_keyboard: rows });
 }
 
 async function showWallet(chatId: number, user: any, messageId?: number) {
