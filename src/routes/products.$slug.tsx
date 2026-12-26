@@ -125,9 +125,7 @@ function ProductDetail() {
   const [active, setActive] = useState(0);
   const [mainImageFailed, setMainImageFailed] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
-  const videoUrl = typeof p?.demo_url === "string" && /^https:\/\//i.test(p.demo_url) ? p.demo_url : "";
-  const videoSrc = videoUrl && /^(adminpanels\.to|www\.adminpanels\.to)$/i.test(new URL(videoUrl).hostname) && /\.(mp4|webm|ogg)$/i.test(new URL(videoUrl).pathname)
-    ? "/api/media/video?url=" + encodeURIComponent(videoUrl) : videoUrl;
+  const videoSrc = productVideoSrc(typeof p?.demo_url === "string" ? p.demo_url : "");
   useEffect(() => { setMainImageFailed(false); setVideoFailed(false); setActive(0); }, [p?.id, p?.image_url, p?.demo_url]);
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
