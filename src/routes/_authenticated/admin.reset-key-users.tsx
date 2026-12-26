@@ -42,7 +42,7 @@ function ResetKeyUsersPage() {
 
   const add = async () => {
     const hours = Number(durationHours);
-    if (!/^-?\\d{5,20}$/.test(chatId.trim())) { toast.error("Enter a valid Telegram Chat ID"); return; }
+    if (!/^-?\d{5,20}$/.test(chatId.trim())) { toast.error("Enter a valid Telegram Chat ID"); return; }
     if (!Number.isInteger(hours) || hours < 1 || hours > 87600) { toast.error("Duration must be 1–87,600 hours"); return; }
     setBusy(true);
     try {
