@@ -180,7 +180,6 @@ function ProductDetail() {
   const cat = p.categories as { name: string; slug: string } | null;
   const hasPackages = packages.length > 0;
   const maintenance = ["maintenance", "under_maintenance", "under maintenance"].includes(String((p as any).provider_status ?? "").trim().toLowerCase());
-  const resellerPercent = Math.min(50, Math.max(0, Number(profile?.reseller_discount_percent ?? (settings as any).reseller_discount_percent ?? 7)));
 
   return (
     <SiteLayout>
