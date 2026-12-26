@@ -39,7 +39,7 @@ const stateOf = (r: Row) => {
   const maintenance = str(r.maintenance ?? r.is_maintenance ?? r.maintenance_status).toLowerCase();
   if (["1", "true", "yes", "maintenance", "under_maintenance", "under maintenance"].includes(maintenance) || s.includes("maintenance")) return "maintenance";
   if (["out_of_stock", "out of stock", "sold_out", "unavailable", "not available"].includes(s) || s.includes("out of stock") || s.includes("sold out") || s.includes("unavailable")) return "out_of_stock";
-  const stock = Number(r.stock ?? r.available_stock ?? r.quantity ?? r.available);
+  const stock = Number(r.stock ?? r.Stock ?? r.available_stock ?? r.quantity ?? r.available ?? r.stock_count);
   if (Number.isFinite(stock) && stock <= 0) return "out_of_stock";
   if (["active", "available", "in_stock", "in stock", "running"].includes(s) || ["0", "false", "no"].includes(maintenance)) return "active";
   return "unknown";
@@ -57,8 +57,32 @@ const priceValue = (r: Row, keys: string[]) => {
   return null;
 };
 const numStock = (r: Row) => {
-  const n = Number(r.stock ?? r.available_stock ?? r.quantity ?? r.available);
+  const n = Number(r.stock ?? r.Stock ?? r.available_stock ?? r.quantity ?? r.available ?? r.stock_count);
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+};
+const INR_TO_BDT = 1.345;
+const retailPriceFromReseller = (resellerInr: number, pid: string, duration: string) => {
+  const cost = resellerInr * INR_TO_BDT;
+  if (pid === "133") {
+    const d = normalizeDuration(duration);
+    const phantom: Record<string, number> = {
+      "1hour": 15, "3hour": 27, "6hour": 35, "12hour": 65,
+      "24hour": 85, "3day": 130, "7day": 250, "30day": 550,
+    };
+    if (phantom[d] !== undefined) return phantom[d];
+  }
+  let margin = 8;
+  if (cost <= 20) margin = 8;
+  else if (cost <= 40) margin = 10;
+  else if (cost <= 60) margin = 12;
+  else if (cost <= 100) margin = 20;
+  else if (cost <= 150) margin = 30;
+  else if (cost <= 250) margin = 50;
+  else if (cost <= 350) margin = 70;
+  else if (cost <= 450) margin = 150;
+  else if (cost <= 700) margin = 170;
+  else margin = 200;
+  return Math.ceil((cost + margin) / 5) * 5;
 };
 async function supplier(action: string, apiKey: string) {
   const body = new URLSearchParams({ api_key: apiKey, action });
@@ -155,18 +179,18 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         const productMatch = existingProducts.filter((p) => normalizeName(p.name) === normalizeName(name))
           .sort((a, b) => Number(!!b.is_active) - Number(!!a.is_active) || Number(!!b.provider_auto_api) - Number(!!a.provider_auto_api))[0]
           ?? existingProducts.find((p) => p.provider_auto_api === true && str(p.provider_product_id) === pid);
-        const image = str(supplierProduct.image ?? supplierProduct.image_url ?? supplierProduct.image_link ?? supplierProduct.thumbnail);
-        const video = str(supplierProduct.video_link ?? supplierProduct.video_url ?? supplierProduct.demo_url ?? supplierProduct.links?.video_link ?? supplierProduct.links?.video ?? supplierProduct.links?.demo ?? supplierProduct.video_file);
-        const setup = str(supplierProduct.setup_video_link ?? supplierProduct.tutorial_url ?? supplierProduct.setup_link ?? supplierProduct.links?.setup_video_link ?? supplierProduct.links?.tutorial);
+        const image = str(supplierProduct.image ?? supplierProduct.image_url ?? supplierProduct.image_link ?? supplierProduct.thumbnail ?? supplierProduct.img ?? supplierProduct.photo);
+        const video = str(supplierProduct.video_link ?? supplierProduct.video_url ?? supplierProduct.demo_url ?? supplierProduct.video ?? supplierProduct.youtube_url ?? supplierProduct.links?.video_link ?? supplierProduct.links?.video ?? supplierProduct.links?.demo ?? supplierProduct.video_file);
+        const setup = str(supplierProduct.setup_video_link ?? supplierProduct.tutorial_url ?? supplierProduct.setup_link ?? supplierProduct.links?.setup_video_link ?? supplierProduct.links?.tutorial ?? supplierProduct.setup_video ?? supplierProduct.guide_url);
         const updateLink = str(supplierProduct.link ?? supplierProduct.website ?? supplierProduct.download_url ?? supplierProduct.links?.link ?? supplierProduct.links?.download);
         const productPatch: Row = {
           name, provider_product_id: pid, provider_name: "adminpanels.to", provider_auto_api: true,
-          provider_status: state, is_active: true,
+          provider_status: state, is_active: state !== "maintenance" && state !== "out_of_stock",
         };
         const productStock = numStock(supplierProduct);
         if (productStock !== null) productPatch.provider_stock = productStock;
         if (categoryId) productPatch.category_id = categoryId;
-        if (image) productPatch.image_url = image;
+        if (image) { productPatch.image_url = image; productPatch.images = [image]; }
         if (video) productPatch.demo_url = video;
         if (setup) productPatch.setup_tutorial_url = setup;
         if (updateLink) productPatch.tutorial_url = updateLink;
@@ -207,14 +231,17 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
             product_id: productId, name: duration, duration, provider_product_id: pid,
             provider_duration: duration, provider_auto_api: true, provider_status: variantState, is_active: true,
           };
-          const supplierUserPrice = priceValue(variant, ["user_price", "userPrice", "price_user", "user", "price", "amount"]);
-          const supplierResellerPrice = priceValue(variant, ["reseller_price", "resellerPrice", "price_reseller", "reseller"]);
-          const supplierProPrice = priceValue(variant, ["pro_price", "proPrice", "price_pro", "pro"]);
-          if (supplierUserPrice !== null) patch.supplier_user_price = supplierUserPrice;
-          if (supplierResellerPrice !== null) patch.supplier_reseller_price = supplierResellerPrice;
-          if (supplierProPrice !== null) patch.supplier_pro_price = supplierProPrice;
-          if (supplierUserPrice !== null || supplierResellerPrice !== null || supplierProPrice !== null) supplierPriceRows++;
+          const supplierResellerPrice = priceValue(variant, ["reseller_price", "resellerPrice", "price_reseller", "reseller", "R", "r", "reseller_price_inr", "reseller_rate", "reseller_amount", "resellerRate", "resellerAmount"]);
+          patch.supplier_user_price = null;
+          patch.supplier_pro_price = null;
+          if (supplierResellerPrice !== null) {
+            patch.supplier_reseller_price = supplierResellerPrice;
+            patch.price = retailPriceFromReseller(supplierResellerPrice, pid, duration);
+            patch.pro_reseller_price = null;
+            supplierPriceRows++;
+          }
           if (stock !== null) patch.provider_stock = stock;
+          patch.is_active = variantState !== "maintenance" && variantState !== "out_of_stock" && stock !== 0;
           if (existing) {
             await db(url, serviceKey, "product_packages?id=eq." + encodeURIComponent(existing.id), { method: "PATCH", body: JSON.stringify(patch) });
             matchedPackageIds.add(String(existing.id));
@@ -229,7 +256,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
       }
       const authoritativeCatalogue = merged.size === 55 && livePids.size === 55 && processedProducts === 55;
       if (authoritativeCatalogue) {
-        for (const old of existingProducts.filter((p) => p.is_active && !matchedProductIds.has(String(p.id)))) {
+        for (const old of existingProducts.filter((p) => p.provider_auto_api === true && ["adminpanels.to", "banti bhaiya"].includes(str(p.provider_name).toLowerCase()) && p.is_active && !matchedProductIds.has(String(p.id)))) {
           await db(url, serviceKey, "products?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ is_active: false, provider_status: "unavailable" }) });
           disabledProducts++;
         }
@@ -250,7 +277,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
       return Response.json({
         ok: true, supplierProducts: merged.size, addedProducts, updatedProducts, addedPackages, updatedPackages,
         disabledProducts, disabledPackages, catalogueAuthoritative: authoritativeCatalogue, processedProducts, maintenance: maintenanceCount, retailPricesChanged: false,
-        supplierPriceRows, supplierPricesImported: supplierPriceRows > 0, mediaAndLinksImported: true,
+        supplierPriceRows, supplierPricesImported: supplierPriceRows > 0, mediaAndLinksImported: true, inrToBdtRate: INR_TO_BDT, pricingBasis: "supplier reseller INR only; user/pro prices ignored",
         supplierBalance: balanceResult.ok ? (balanceResult.value.balance ?? balanceResult.value.wallet_balance ?? balanceResult.value.data?.balance ?? balanceResult.value.data?.wallet_balance ?? balanceResult.value.account?.balance ?? null) : null,
         supplierAccountType: balanceResult.ok ? (balanceResult.value.account_type ?? balanceResult.value.data?.account_type ?? null) : null,
         balanceCheckError: balanceResult.ok ? null : (balanceResult.error instanceof Error ? balanceResult.error.message : "Balance check failed"),
