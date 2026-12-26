@@ -40,7 +40,7 @@ const packagesQuery = (productId: string) =>
     queryFn: async () => {
       const { data, error } = await supabase
         .from("product_packages")
-        .select("id,name,duration,price,pro_reseller_price,sort_order,provider_auto_api,provider_product_id,provider_duration,provider_status")
+        .select("id,name,duration,price,pro_reseller_price,sort_order,provider_auto_api,provider_product_id,provider_duration,provider_status,provider_stock")
         .eq("product_id", productId)
         .eq("is_active", true)
         .order("sort_order");
@@ -49,7 +49,7 @@ const packagesQuery = (productId: string) =>
         ...x,
         price: Number(x.price),
         pro_reseller_price: x.pro_reseller_price == null ? null : Number(x.pro_reseller_price),
-        available: x.provider_auto_api ? 20 : 1,
+        available: x.provider_auto_api ? (x.provider_stock == null ? 20 : Number(x.provider_stock)) : 1,
       }));
     },
   });
@@ -147,7 +147,7 @@ function ProductDetail() {
   });
   const packages = (pkgs.data ?? []).map((pkg) => ({
     ...pkg,
-    available: pkg.provider_auto_api ? 20 : (packageStock.data?.get(pkg.id) ?? 1),
+    available: pkg.provider_auto_api ? (pkg.provider_stock == null ? 20 : Number(pkg.provider_stock)) : (packageStock.data?.get(pkg.id) ?? 1),
   }));
 
   const related = useQuery({
@@ -279,7 +279,7 @@ function ProductDetail() {
   );
 }
 
-type Pkg = { id: string; name: string; duration: string; price: number; pro_reseller_price?: number | null; available: number; provider_auto_api?: boolean; provider_product_id?: string | null; provider_duration?: string | null; provider_status?: string | null };
+type Pkg = { id: string; name: string; duration: string; price: number; pro_reseller_price?: number | null; available: number; provider_auto_api?: boolean; provider_product_id?: string | null; provider_duration?: string | null; provider_status?: string | null; provider_stock?: number | null };
 
 function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, packagesError, onRetryPackages }: { open: boolean; onOpenChange: (v: boolean) => void; product: { id: string; name: string; unit: number; slug: string; stock: number }; packages: Pkg[]; packagesLoading: boolean; packagesError: boolean; onRetryPackages: () => void }) {
   const { user, profile, refresh } = useAuth();
@@ -323,7 +323,7 @@ function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, pac
   const campaignPercent = campaignActive ? Number(settings.global_discount_percent) : 0;
   const rawUnit = hasPk ? (sel?.provider_auto_api ? (sel?.price ?? 0) : profile?.is_pro_reseller ? (sel?.pro_reseller_price ?? 0) : (sel?.price ?? 0)) : product.unit;
   const unit = campaignPercent ? Math.round(rawUnit * (100 - campaignPercent)) / 100 : rawUnit;
-  const maxQty = Math.max(1, Math.min(20, hasPk ? (sel?.provider_auto_api ? 20 : (sel?.available ?? 1)) : product.stock));
+  const maxQty = Math.max(1, Math.min(20, hasPk ? (sel?.provider_auto_api ? (sel?.available ?? 20) : (sel?.available ?? 1)) : product.stock));
   const discountPercent = profile?.is_reseller && !profile?.is_pro_reseller
     ? Math.min(50, Math.max(0, Number(profile.reseller_discount_percent ?? (settings as any).reseller_discount_percent ?? 7)))
     : 0;
