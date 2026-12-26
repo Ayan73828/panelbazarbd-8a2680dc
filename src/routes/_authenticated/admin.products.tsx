@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Copy, KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
+import { Copy, KeyRound, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { AdminHeader, db, Field, Loadable, SwitchField, useInvalidateAll, useTable } from "@/components/admin/kit";
 import { Confirm, errMsg } from "@/components/site/Confirm";
 import { EmptyState } from "@/components/site/States";
@@ -11,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useSettings } from "@/hooks/useSite";
 import { money, PRODUCT_STATUSES, slugify, statusLabel } from "@/lib/site";
+import { adminRunSupplierSync } from "@/lib/admin.functions";
 
 export const Route = createFileRoute("/_authenticated/admin/products")({ component: AdminProducts });
 
@@ -29,6 +31,8 @@ function AdminProducts() {
   const invalidate = useInvalidateAll();
   const [edit, setEdit] = useState<P | null>(null);
   const [search, setSearch] = useState("");
+  const runSupplierSync = useServerFn(adminRunSupplierSync);
+  const [syncingSupplier, setSyncingSupplier] = useState(false);
   const catName = (id: string) => cats.data?.find((c) => c.id === id)?.name ?? "—";
   const list = (q.data ?? []).filter((p) => p.name.toLowerCase().includes(search.toLowerCase()));
 
@@ -39,6 +43,20 @@ function AdminProducts() {
     invalidate();
   };
 
+  const syncSupplier = async () => {
+    if (syncingSupplier) return;
+    setSyncingSupplier(true);
+    try {
+      const result = await runSupplierSync() as Record<string, unknown>;
+      toast.success(`Supplier sync complete: ${Number(result.supplierProducts ?? 0)} products, ${Number(result.addedPackages ?? 0)} new durations.`);
+      invalidate();
+    } catch (error) {
+      toast.error(errMsg(error));
+    } finally {
+      setSyncingSupplier(false);
+    }
+  };
+
   const duplicate = (p: P) => {
     const { id: _id, created_at: _c, updated_at: _u, ...rest } = p;
     const suffix = Math.random().toString(36).slice(2, 6);
@@ -47,7 +65,7 @@ function AdminProducts() {
 
   return (
     <div>
-      <AdminHeader title="Products" description="Add, edit and organise everything you sell." action={<Button onClick={() => setEdit({ ...blank })}><Plus className="mr-1 h-4 w-4" /> Add product</Button>} />
+      <AdminHeader title="Products" description="Add, edit and organise everything you sell." action={<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={syncingSupplier} onClick={() => void syncSupplier()}><RefreshCw className={`mr-1 h-4 w-4 ${syncingSupplier ? "animate-spin" : ""}`} /> {syncingSupplier ? "Syncing…" : "Sync Supplier"}</Button><Button onClick={() => setEdit({ ...blank })}><Plus className="mr-1 h-4 w-4" /> Add product</Button></div>} />
       <Input placeholder="Search products…" className="mb-4 max-w-sm" value={search} onChange={(e) => setSearch(e.target.value)} />
       <Loadable q={q}>
         {list.length === 0 ? <EmptyState title="No products" description="Add your first product to start selling." /> : (
