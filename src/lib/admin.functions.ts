@@ -302,7 +302,7 @@ export const supplierResetKeyAction = createServerFn({ method: "POST" })
     if (data.key) body.set("key", data.key);
     const response = await fetch("https://adminpanels.to/api/reseller_v1.php", {
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "x-master-key": apiKey },
       body,
       signal: AbortSignal.timeout(45000),
     });
