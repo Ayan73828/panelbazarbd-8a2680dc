@@ -92,16 +92,6 @@ async function db(url: string, key: string, path: string, init?: RequestInit) {
   if (response.status === 204) return null;
   return response.json();
 }
-const categoryFor = (r: Row, categories: Row[]) => {
-  const name = (str(r.name) + " " + str(r.device_type) + " " + str(r.game_name) + " " + str(r.platform) + " " + str(r.category) + " " + str(r.category_name)).toLowerCase();
-  const pick = (q: string) => categories.find((c) => str(c.name).toLowerCase() === q.toLowerCase())?.id ?? null;
-  if (/\bios\b|iphone|ipad/.test(name)) return pick("iOS");
-  if (/windows|pc\b|computer/.test(name)) return pick("Windows");
-  if (/apk.?mod|apk mod/.test(name)) return pick("Android APK Mod");
-  if (/root/.test(name)) return pick("Android Root");
-  if (/android/.test(name) || /non.?root/.test(name)) return pick("Android Non-Root");
-  return pick("Android + iOS proxy All");
-};
 export const Route = createFileRoute("/api/internal/supplier-sync")({
   server: { handlers: { POST: async ({ request }) => {
     const apiKey = process.env["RESELLER_API_KEY"];
