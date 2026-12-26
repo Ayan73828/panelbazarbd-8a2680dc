@@ -105,6 +105,62 @@ async function admin() {
   return supabaseAdmin as any;
 }
 
+async function sendManualDepositDecisionEmail(db: any, paymentId: string) {
+  const { data: payment, error: paymentError } = await db
+    .from("payments")
+    .select("id,user_id,amount,method,trx_id,status")
+    .eq("id", paymentId)
+    .in("method", ["bkash", "nagad"])
+    .maybeSingle();
+  if (paymentError) throw paymentError;
+  if (!payment || !["completed", "rejected"].includes(String(payment.status))) {
+    throw new Error("Deposit decision is not finalized");
+  }
+  const { data: profile, error: profileError } = await db
+    .from("profiles")
+    .select("name,email")
+    .eq("id", payment.user_id)
+    .maybeSingle();
+  if (profileError) throw profileError;
+  const to = String(profile?.email ?? "").trim().toLowerCase();
+  if (!to || !to.includes("@")) return { sent: false, reason: "NO_EMAIL" };
+
+  const apiKey = process.env["RESEND_API_KEY"] || process.env["RESEND_API_TOKEN"];
+  if (!apiKey) throw new Error("RESEND_API_KEY is not configured on the website server");
+  const approved = payment.status === "completed";
+  const amount = Number(payment.amount).toLocaleString("en-BD", { maximumFractionDigits: 2 });
+  const method = payment.method === "bkash" ? "bKash" : "Nagad";
+  const name = String(profile?.name || "Customer");
+  const escapeHtml = (value: string) => value
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  const subject = approved ? "Deposit Confirmed — PANEL BAZAR BD" : "Deposit Rejected — PANEL BAZAR BD";
+  const text = approved
+    ? `Hello ${name}, your manual deposit of ৳${amount} via ${method} has been approved and your wallet balance has been credited. Transaction ID: ${payment.trx_id}. Thank you, PANEL BAZAR BD.`
+    : `Hello ${name}, your manual deposit of ৳${amount} via ${method} was rejected. Transaction ID: ${payment.trx_id}. If you believe this is a mistake, please contact support. PANEL BAZAR BD.`;
+  const statusColor = approved ? "#047857" : "#b91c1c";
+  const statusLabel = approved ? "Deposit Confirmed" : "Deposit Rejected";
+  const html = `<!doctype html><html lang="en"><body style="margin:0;background:#f3f4f6;padding:28px 12px;font-family:Arial,sans-serif;color:#111827"><main style="max-width:560px;margin:0 auto;background:#fff;border-radius:16px;padding:28px 24px"><div style="text-align:center;margin-bottom:20px"><img src="https://cdn.phototourl.com/member/2026-10-18-95f8a910-7c5e-4ec3-a35c-a352f0d7532c.png" width="76" height="76" alt="PANEL BAZAR BD" style="display:inline-block;width:76px;height:76px;object-fit:contain;border-radius:12px"></div><h1 style="font-size:24px;margin:22px 0 12px;color:${statusColor}">${statusLabel}</h1><p>Hello ${escapeHtml(name)},</p><p>${approved ? "Your manual deposit has been approved successfully. The amount has been added to your wallet balance." : "Your manual deposit could not be approved and has been rejected. If you believe this is a mistake, please contact support."}</p><div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:12px;padding:16px;margin:20px 0"><p style="margin:0 0 8px">Amount: <strong>৳${amount}</strong></p><p style="margin:0 0 8px">Method: <strong>${method}</strong></p><p style="margin:0">Transaction ID: <strong>${escapeHtml(String(payment.trx_id))}</strong></p></div><p>Thank you for using PANEL BAZAR BD.</p><p style="margin-top:26px;color:#6b7280;font-size:13px">PANEL BAZAR BD Team</p></main></body></html>`;
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      "Idempotency-Key": `manual-deposit-decision:${payment.id}:${payment.status}`,
+    },
+    body: JSON.stringify({
+      from: "PANEL BAZAR BD <verification@panelbazarbd.shop>",
+      to: [to],
+      subject,
+      text,
+      html,
+    }),
+  });
+  const result = await response.json().catch(() => ({})) as { id?: string; message?: string; name?: string };
+  if (!response.ok) throw new Error(result.message || result.name || "Deposit notification email could not be sent");
+  return { sent: true, id: result.id ?? null };
+}
+
 type ResetDeviceProvider = { id: number; name: string };
 async function supplierResetDevices(action: "reset_providers" | "check_key" | "reset_key", providerId?: number, key?: string) {
   const apiKey = process.env["RESELLER_API_KEY"];
@@ -951,7 +1007,19 @@ async function handleCallback(cq: any) {
     const { data, error } = await db.rpc("review_manual_deposit_bot", { p_id: manual[2], p_approve: manual[1] === "manualapprove" });
     if (error) { console.error("Manual deposit review failed", error); return send(chatId, "Review failed. Check website admin."); }
     await tg("editMessageReplyMarkup", { chat_id: chatId, message_id: cq.message?.message_id, reply_markup: { inline_keyboard: [] } });
-    return send(chatId, data === "OK" ? "✅ Approved and balance credited." : data === "REJECTED" ? "❌ Rejected." : "Already reviewed.");
+    if (data === "OK" || data === "REJECTED") {
+      try {
+        const notice = await sendManualDepositDecisionEmail(db, manual[2]);
+        if (notice.sent) {
+          console.info("Manual deposit decision email accepted by Resend", { paymentId: manual[2], status: data });
+        } else {
+          console.warn("Manual deposit decision email skipped", { paymentId: manual[2], reason: notice.reason });
+        }
+      } catch (emailError) {
+        console.error("Manual deposit decision email failed", { paymentId: manual[2], error: emailError });
+      }
+    }
+    return send(chatId, data === "OK" ? "✅ Approved and balance credited. Customer email notification processed." : data === "REJECTED" ? "❌ Rejected. Customer email notification processed." : "Already reviewed.");
   }
   const [resolvedUser, configuredOwnerChat, maintenanceOn] = await Promise.all([
     linkedUser(cq.from.id),
