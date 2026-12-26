@@ -22,6 +22,7 @@ import { Route as ProductsSlugRouteImport } from './routes/products.$slug'
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin.index'
 import { Route as AuthenticatedAdminAnnouncementsRouteImport } from './routes/_authenticated/admin.announcements'
 import { Route as AuthenticatedAdminCategoriesRouteImport } from './routes/_authenticated/admin.categories'
+import { Route as AuthenticatedAdminResetKeyUsersRouteImport } from './routes/_authenticated/admin.reset-key-users'
 import { Route as AuthenticatedAdminHomepageRouteImport } from './routes/_authenticated/admin.homepage'
 import { Route as AuthenticatedAdminKeysRouteImport } from './routes/_authenticated/admin.keys'
 import { Route as AuthenticatedAdminOrdersRouteImport } from './routes/_authenticated/admin.orders'
@@ -110,6 +111,11 @@ const AuthenticatedAdminCategoriesRoute =
     path: '/categories',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
+const AuthenticatedAdminResetKeyUsersRoute = AuthenticatedAdminResetKeyUsersRouteImport.update({
+  id: '/reset-key-users',
+  path: '/reset-key-users',
+  getParentRoute: () => AuthenticatedAdminRoute,
+} as any)
 const AuthenticatedAdminHomepageRoute =
   AuthenticatedAdminHomepageRouteImport.update({
     id: '/homepage',
@@ -241,6 +247,8 @@ export interface FileRoutesByFullPath {
   '/products/': typeof ProductsIndexRoute
   '/admin/announcements': typeof AuthenticatedAdminAnnouncementsRoute
   '/admin/categories': typeof AuthenticatedAdminCategoriesRoute
+  '/admin/reset-key-users': typeof AuthenticatedAdminResetKeyUsersRoute
+  '/admin/reset-key-users': typeof AuthenticatedAdminResetKeyUsersRoute
   '/admin/homepage': typeof AuthenticatedAdminHomepageRoute
   '/admin/keys': typeof AuthenticatedAdminKeysRoute
   '/admin/orders': typeof AuthenticatedAdminOrdersRoute
@@ -309,6 +317,7 @@ export interface FileRoutesById {
   '/products/': typeof ProductsIndexRoute
   '/_authenticated/admin/announcements': typeof AuthenticatedAdminAnnouncementsRoute
   '/_authenticated/admin/categories': typeof AuthenticatedAdminCategoriesRoute
+  '/_authenticated/admin/reset-key-users': typeof AuthenticatedAdminResetKeyUsersRoute
   '/_authenticated/admin/homepage': typeof AuthenticatedAdminHomepageRoute
   '/_authenticated/admin/keys': typeof AuthenticatedAdminKeysRoute
   '/_authenticated/admin/orders': typeof AuthenticatedAdminOrdersRoute
@@ -345,6 +354,8 @@ export interface FileRouteTypes {
     | '/products/'
     | '/admin/announcements'
     | '/admin/categories'
+    | '/admin/reset-key-users'
+    | '/admin/reset-key-users'
     | '/admin/homepage'
     | '/admin/keys'
     | '/admin/orders'
@@ -408,6 +419,7 @@ export interface FileRouteTypes {
     | '/products/'
     | '/_authenticated/admin/announcements'
     | '/_authenticated/admin/categories'
+    | '/_authenticated/admin/reset-key-users'
     | '/_authenticated/admin/homepage'
     | '/_authenticated/admin/keys'
     | '/_authenticated/admin/orders'
@@ -534,6 +546,13 @@ declare module '@tanstack/react-router' {
       path: '/categories'
       fullPath: '/admin/categories'
       preLoaderRoute: typeof AuthenticatedAdminCategoriesRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/admin/reset-key-users': {
+      id: '/_authenticated/admin/reset-key-users'
+      path: '/reset-key-users'
+      fullPath: '/admin/reset-key-users'
+      preLoaderRoute: typeof AuthenticatedAdminResetKeyUsersRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
     '/_authenticated/admin/homepage': {
@@ -680,6 +699,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedAdminRouteChildren {
+  AuthenticatedAdminResetKeyUsersRoute: typeof AuthenticatedAdminResetKeyUsersRoute
   AuthenticatedAdminAnnouncementsRoute: typeof AuthenticatedAdminAnnouncementsRoute
   AuthenticatedAdminCategoriesRoute: typeof AuthenticatedAdminCategoriesRoute
   AuthenticatedAdminHomepageRoute: typeof AuthenticatedAdminHomepageRoute
@@ -696,6 +716,7 @@ interface AuthenticatedAdminRouteChildren {
 }
 
 const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
+  AuthenticatedAdminResetKeyUsersRoute: AuthenticatedAdminResetKeyUsersRoute,
   AuthenticatedAdminAnnouncementsRoute: AuthenticatedAdminAnnouncementsRoute,
   AuthenticatedAdminCategoriesRoute: AuthenticatedAdminCategoriesRoute,
   AuthenticatedAdminHomepageRoute: AuthenticatedAdminHomepageRoute,
