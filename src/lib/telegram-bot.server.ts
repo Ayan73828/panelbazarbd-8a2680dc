@@ -1,5 +1,6 @@
 // Server-only Telegram bot logic. Uses the same database as the website.
 import { notifyOwner, privateSetting } from "@/lib/uddoktapay.server";
+import { reserveResetDeviceDailyUse } from "@/lib/reset-device-limits.server";
 
 export const SITE_URL = process.env["SITE_URL"] || "https://panelbazarbd.shop";
 
@@ -1028,6 +1029,15 @@ async function handleCallback(cq: any) {
       const providerId = Number(current.data?.reset_provider_id);
       const key = String(current.data?.customer_key ?? "");
       if (!Number.isInteger(providerId) || providerId < 1 || !key) return screen(chatId, cq.message?.message_id, "Provider বা customer key পাওয়া যায়নি। আবার শুরু করুন।");
+      if (id === "reset" && String(chatId) !== String(ownerChatId ?? "")) {
+        try {
+          const allowedToday = await reserveResetDeviceDailyUse(key);
+          if (!allowedToday) return screen(chatId, cq.message?.message_id, "⛔ এই Key আজ ২ বার Reset করা হয়েছে। একই Key আজ আর Reset করা যাবে না। বাংলাদেশ সময় রাত ১২টার পর Daily Limit আবার শুরু হবে।");
+        } catch (error) {
+          console.error("Telegram reset daily limit check failed", error);
+          return screen(chatId, cq.message?.message_id, "❌ Daily reset limit যাচাই করা যায়নি। নিরাপত্তার জন্য Reset বন্ধ রাখা হয়েছে।");
+        }
+      }
       try {
         const result = await supplierResetDevices(id === "check" ? "check_key" : "reset_key", providerId, key);
         const status = String(result.status ?? (result.success === true ? "success" : "response"));
