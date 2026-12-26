@@ -34,14 +34,18 @@ const rowsOf = (v: unknown, depth = 0): Row[] => {
   for (const value of values) { const nested = rowsOf(value, depth + 1); if (nested.length) return nested; }
   return [];
 };
+const statusText = (r: Row) => str(r.status ?? r.product_status ?? r.availability ?? r.availability_status ?? r.stock_status ?? r.mode ?? r.api_mode).toLowerCase();
+const isAutoApi = (r: Row) => r.provider_auto_api === true || r.auto_api === true || r.is_auto_api === true
+  || statusText(r).includes("auto api") || statusText(r).includes("automatic api");
 const stateOf = (r: Row) => {
-  const s = str(r.status ?? r.product_status ?? r.availability ?? r.availability_status ?? r.stock_status).toLowerCase();
+  const s = statusText(r);
   const maintenance = str(r.maintenance ?? r.is_maintenance ?? r.maintenance_status).toLowerCase();
   if (["1", "true", "yes", "maintenance", "under_maintenance", "under maintenance"].includes(maintenance) || s.includes("maintenance")) return "maintenance";
   if (["out_of_stock", "out of stock", "sold_out", "unavailable", "not available"].includes(s) || s.includes("out of stock") || s.includes("sold out") || s.includes("unavailable")) return "out_of_stock";
   const stock = Number(r.stock ?? r.Stock ?? r.available_stock ?? r.quantity ?? r.available ?? r.stock_count);
   if (Number.isFinite(stock) && stock <= 0) return "out_of_stock";
-  if (["active", "available", "in_stock", "in stock", "running"].includes(s) || ["0", "false", "no"].includes(maintenance)) return "active";
+  if (["active", "available", "in_stock", "in stock", "running"].includes(s) || s.includes("auto api") || ["0", "false", "no"].includes(maintenance)) return "active";
+  if (Number.isFinite(stock) && stock > 0) return "active";
   return "unknown";
 };
 const priceValue = (r: Row, keys: string[]) => {
@@ -150,9 +154,11 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         const variants = variantsOf(supplierProduct);
         const state = stateOf(supplierProduct);
         const effectiveProductState = state !== "unknown" ? state
+          : variants.length && variants.some((v) => stateOf(v) === "active") ? "active"
           : variants.length && variants.every((v) => stateOf(v) === "maintenance") ? "maintenance"
           : variants.length && variants.every((v) => stateOf(v) === "out_of_stock") ? "out_of_stock"
           : state;
+        const productUsesAutoApi = variants.length ? variants.some((v) => isAutoApi(v)) : isAutoApi(supplierProduct);
         if (effectiveProductState === "maintenance") maintenanceCount++;
         // Supplier PID is the stable identity. Match it before the display name so a renamed or
         // previously mis-mapped product cannot steal another panel's packages.
@@ -169,8 +175,9 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         if (setup) productsWithSetupLinks++;
         if (updateLink) productsWithExternalLinks++;
         const productPatch: Row = {
-          name, provider_product_id: pid, provider_name: "adminpanels.to", provider_auto_api: true,
+          name, provider_product_id: pid, provider_name: "adminpanels.to", provider_auto_api: productUsesAutoApi,
           provider_status: effectiveProductState, is_active: true, category_id: null,
+          status: effectiveProductState === "active" ? "in_stock" : "out_of_stock",
         };
         // Catalogue reconciliation must not overwrite an existing website retail price.
         if (!productMatch) productPatch.price = 0;
@@ -215,7 +222,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           const stock = numStock(variant);
           const patch: Row = {
             product_id: productId, name: duration, duration, provider_product_id: pid,
-            provider_duration: duration, provider_auto_api: true, provider_status: variantState, is_active: true,
+            provider_duration: duration, provider_auto_api: isAutoApi(variant), provider_status: variantState, is_active: true,
           };
           const supplierResellerPrice = priceValue(variant, ["reseller_price", "resellerPrice", "price_reseller", "reseller", "R", "r", "reseller_price_inr", "reseller_rate", "reseller_amount", "resellerRate", "resellerAmount"]);
           // Keep all supplier quotes separate from customer-facing website pricing.
