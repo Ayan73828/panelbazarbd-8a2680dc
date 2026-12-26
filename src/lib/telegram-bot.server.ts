@@ -860,21 +860,29 @@ async function startManualTelegramDeposit(chatId: number, user: any, method: "bk
     `💳 <b>${label} Deposit</b>\n\nটাকা পাঠানোর নম্বর: <code>01956264913</code>\n\nএই নম্বরে Send Money করুন। তারপর কত টাকা পাঠিয়েছেন তা লিখুন।\n\nবাতিল করতে /cancel লিখুন।`);
 }
 
-let telegramCatalogCache: { expiresAt: number; categories: any[]; products: any[] } | null = null;
-let telegramCatalogLoad: Promise<{ expiresAt: number; categories: any[]; products: any[] }> | null = null;
+let telegramCatalogCache: { expiresAt: number; syncVersion: string; categories: any[]; products: any[] } | null = null;
+let telegramCatalogLoad: Promise<{ expiresAt: number; syncVersion: string; categories: any[]; products: any[] }> | null = null;
 const TELEGRAM_CATALOG_TTL_MS = 30_000;
 async function getTelegramCatalog() {
-  if (telegramCatalogCache && telegramCatalogCache.expiresAt > Date.now()) return telegramCatalogCache;
-  // Coalesce simultaneous Shop Now/category requests into one pair of database reads.
+  const db = await admin();
+  // The admin Sync button publishes a version marker. Every bot instance checks it,
+  // so the next Shop Now tap refreshes even when the cache lives on another instance.
+  const { data: marker } = await db.from("site_settings").select("value").eq("key", "telegram_catalog_sync_version").maybeSingle();
+  const syncVersion = String(marker?.value ?? "");
+  if (telegramCatalogCache && telegramCatalogCache.expiresAt > Date.now() && telegramCatalogCache.syncVersion === syncVersion) {
+    return telegramCatalogCache;
+  }
+  // Coalesce simultaneous Shop Now/category requests into one catalog refresh.
   if (telegramCatalogLoad) return telegramCatalogLoad;
   telegramCatalogLoad = (async () => {
-    const db = await admin();
-    const [{ data: categories }, { data: products }] = await Promise.all([
+    const [{ data: categories, error: categoriesError }, { data: products, error: productsError }] = await Promise.all([
       db.from("categories").select("id,name").eq("is_active", true).order("sort_order"),
       db.from("products").select("id,name,category_id").eq("is_active", true).order("sort_order"),
     ]);
+    if (categoriesError || productsError) throw new Error("Could not refresh Telegram catalog");
     const loaded = {
       expiresAt: Date.now() + TELEGRAM_CATALOG_TTL_MS,
+      syncVersion,
       categories: categories ?? [],
       products: products ?? [],
     };
