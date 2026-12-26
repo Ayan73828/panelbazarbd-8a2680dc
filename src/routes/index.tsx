@@ -63,12 +63,13 @@ function HomePage() {
   const [selectedCategory, setSelectedCategory] = useState<string>("all_devices");
   const categoryNames = useMemo(() => new Map((categories.data ?? []).map((category) => [category.id, category.name])), [categories.data]);
   const visibleProducts = (products.data ?? []).filter((product) => {
-    if (selectedCategory === "all") return true;
     const categoryName = (categoryNames.get(product.category_id ?? "") ?? "").toLowerCase();
-    if (selectedCategory === "android") return categoryName.includes("android");
-    if (selectedCategory === "ios") return categoryName === "ios" || categoryName.includes("ios iphone");
-    if (selectedCategory === "windows") return categoryName.includes("windows");
-    return product.category_id === selectedCategory;
+    const isAllDevices = categoryName === "android + ios proxy all";
+    if (selectedCategory === "all_devices") return isAllDevices;
+    if (selectedCategory === "ios") return isAllDevices || categoryName === "ios";
+    if (selectedCategory === "android_non_root") return isAllDevices || categoryName === "android non-root";
+    if (selectedCategory === "android_root") return isAllDevices || categoryName === "android root";
+    return false;
   });
 
   return (
@@ -81,15 +82,12 @@ function HomePage() {
       <section className="mx-auto w-full max-w-7xl px-4 pb-10 pt-3">
         <div className="-mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-2">
           {[
-            { id: "all", label: "All" },
-            { id: "android", label: "Android" },
+            { id: "all_devices", label: "ANDROID + IOS PROXY ALL" },
             { id: "ios", label: "iOS" },
-            { id: "windows", label: "Windows" },
+            { id: "android_non_root", label: "ANDROID NON ROOT" },
+            { id: "android_root", label: "ANDROID ROOT" },
           ].map((category) => (
             <button key={category.id} type="button" onClick={() => setSelectedCategory(category.id)} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition ${selectedCategory === category.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:border-primary/50"}`}>{category.label}</button>
-          ))}
-          {(categories.data ?? []).filter((category) => !["ios", "android", "windows"].includes(category.name.toLowerCase())).map((category) => (
-            <button key={category.id} type="button" onClick={() => setSelectedCategory(category.id)} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition ${selectedCategory === category.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:border-primary/50"}`}>{category.name}</button>
           ))}
         </div>
         {products.isLoading ? (
