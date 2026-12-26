@@ -3,6 +3,11 @@ import { createFileRoute } from "@tanstack/react-router";
 type Row = Record<string, any>;
 const str = (v: unknown) => String(v ?? "").trim();
 const slugify = (v: string) => v.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-").slice(0, 70);
+const normalizeName = (v: unknown) => str(v).toLowerCase().replace(/[^a-z0-9]+/g, "");
+const normalizeDuration = (v: unknown) => str(v).toLowerCase()
+  .replace(/\bdays?\b/g, "day").replace(/\bhours?\b/g, "hour")
+  .replace(/\bminutes?\b/g, "minute").replace(/\bmonths?\b/g, "month")
+  .replace(/\byears?\b/g, "year").replace(/[^a-z0-9]+/g, "");
 const pidOf = (r: Row) => str(r.product_id ?? r.pid ?? r.provider_product_id ?? r.id);
 const durationOf = (r: Row) => str(r.duration ?? r.validity ?? r.name ?? r.package_name ?? r.label);
 const variantsOf = (r: Row): Row[] => {
