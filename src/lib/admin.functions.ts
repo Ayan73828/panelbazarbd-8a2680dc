@@ -521,9 +521,8 @@ export const requestResetDevicePremiumAccess = createServerFn({ method: "POST" }
       telegram_username: telegram.telegram_username, status: "pending",
     }).select("id").single();
     if (error || !request) throw new Error(error?.message ?? "Could not create request");
-    const { tgApi } = await import("@/lib/telegram-bot.server");
-    const ownerSetting = await supabaseAdmin.from("app_settings").select("value").eq("key", "telegram_owner_chat_id").maybeSingle();
-    const adminChatId = Number(ownerSetting.data?.value ?? process.env["TELEGRAM_ADMIN_CHAT_ID"] ?? 0);
+    const { tgApi, telegramOwnerChatId } = await import("@/lib/telegram-bot.server");
+    const adminChatId = Number(await telegramOwnerChatId());
     if (!adminChatId) throw new Error("Admin Telegram notification is not configured");
     const username = telegram.telegram_username ? "@" + telegram.telegram_username : "Telegram user";
     const sent = await tgApi("sendMessage", {
