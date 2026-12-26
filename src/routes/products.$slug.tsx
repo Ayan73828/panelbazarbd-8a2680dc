@@ -322,7 +322,7 @@ function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, pac
   const campaignActive = settings.global_discount_enabled === "true" && Number(settings.global_discount_percent) > 0 && Number(settings.global_discount_percent) <= 90 && !!settings.global_discount_until && new Date(settings.global_discount_until).getTime() > Date.now();
   const campaignPercent = campaignActive ? Number(settings.global_discount_percent) : 0;
   const rawUnit = hasPk ? (sel?.provider_auto_api ? (sel?.price ?? 0) : profile?.is_pro_reseller ? (sel?.pro_reseller_price ?? 0) : (sel?.price ?? 0)) : product.unit;
-  const unit = campaignPercent ? Math.round(rawUnit * (100 - campaignPercent)) / 100 : rawUnit;
+  const unit = sel?.provider_auto_api ? rawUnit : campaignPercent ? Math.round(rawUnit * (100 - campaignPercent)) / 100 : rawUnit;
   const maxQty = Math.max(0, Math.min(20, hasPk ? (sel?.provider_auto_api ? (sel?.available ?? 20) : (sel?.available ?? 1)) : product.stock));
   const discountPercent = profile?.is_reseller && !profile?.is_pro_reseller
     ? Math.min(50, Math.max(0, Number(profile.reseller_discount_percent ?? (settings as any).reseller_discount_percent ?? 7)))
@@ -330,7 +330,7 @@ function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, pac
   // Reseller pricing applies to every package, including supplier API packages.
   const discountEligible = discountPercent > 0 && !sel?.provider_auto_api;
   const resellerUnit = discountEligible ? Math.round(rawUnit * (100 - discountPercent)) / 100 : rawUnit;
-  const effectiveUnit = campaignPercent ? Math.round(resellerUnit * (100 - campaignPercent)) / 100 : resellerUnit;
+  const effectiveUnit = sel?.provider_auto_api ? resellerUnit : campaignPercent ? Math.round(resellerUnit * (100 - campaignPercent)) / 100 : resellerUnit;
   const originalTotal = rawUnit * qty;
   const baseTotal = effectiveUnit * qty;
   const couponDiscount = couponApplied ? Number(couponApplied.discount) : 0;
@@ -515,7 +515,7 @@ function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, pac
                   return <button key={pk.id} type="button" onClick={() => setPkgId(pk.id)} className={`w-full rounded-xl border p-3 text-left ${pkgId === pk.id ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border"}`}>
                     <span className="font-semibold">{pk.duration || pk.name}</span>
                     {pk.provider_auto_api ? (
-                      <span className="mt-2 block rounded-lg bg-surface-2 p-2 text-center text-sm"><span className="block text-muted-foreground">Price</span><b className="mt-1 block">{money(campaignPercent ? Math.round(pk.price * (100 - campaignPercent)) / 100 : pk.price, cur)}</b></span>
+                      <span className="mt-2 block rounded-lg bg-surface-2 p-2 text-center text-sm"><span className="block text-muted-foreground">Price</span><b className="mt-1 block">{money(pk.price, cur)}</b></span>
                     ) : (
                       <span className="mt-2 grid grid-cols-3 gap-2 text-center text-[11px]">
                         <span className="rounded-lg bg-surface-2 p-2"><span className="block text-muted-foreground">Normal</span><b className="mt-1 block">{money(pk.price, cur)}</b></span>
@@ -581,7 +581,7 @@ function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, pac
                         <option value="">Select an option</option>
                         {packages.map((pk) => {
                           const selectedBase = pk.provider_auto_api ? pk.price : profile?.is_pro_reseller ? (pk.pro_reseller_price ?? 0) : profile?.is_reseller ? Math.round(pk.price * (100 - discountPercent)) / 100 : pk.price;
-                          const selectedPrice = campaignPercent ? Math.round(selectedBase * (100 - campaignPercent)) / 100 : selectedBase;
+                          const selectedPrice = pk.provider_auto_api ? selectedBase : campaignPercent ? Math.round(selectedBase * (100 - campaignPercent)) / 100 : selectedBase;
                           return (
                             <option key={pk.id} value={pk.id} disabled={selectedBase <= 0 || (pk.provider_auto_api && (pk.available ?? 20) <= 0) || ["maintenance", "under_maintenance", "under maintenance", "out_of_stock"].includes(String(pk.provider_status ?? "").toLowerCase())}>
                               {pk.duration || pk.name} — {["maintenance", "under_maintenance", "under maintenance"].includes(String(pk.provider_status ?? "").toLowerCase()) ? "Maintenance" : selectedBase > 0 ? money(selectedPrice, cur) : "Pro price not set"}
