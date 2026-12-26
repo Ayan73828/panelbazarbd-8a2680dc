@@ -75,7 +75,7 @@ export const adminSaveUserPermissions = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({
     userId: z.string().uuid(),
-    permissions: z.array(z.enum(["products","categories","keys","orders","users","payments","wallet","support","customer_agents","announcements","homepage","settings","telegram_broadcast"])).max(13),
+    permissions: z.array(z.enum(["products","categories","keys","orders","users","payments","wallet","support","customer_agents","announcements","homepage","settings","telegram_broadcast", "reset_key"])).max(13),
   }).parse(d))
   .handler(async ({ data, context }) => {
     if (String(context.claims?.email ?? "").toLowerCase() !== "ishak777998@gmail.com") throw new Error("Only the main admin can manage permissions");
@@ -274,4 +274,41 @@ export const adminSendSupportEmailAll = createServerFn({ method: "POST" })
       offset += pageSize;
     }
     return { ok: true, sent, failed, skipped, total: sent + failed + skipped };
+  });
+
+
+export const supplierResetKeyAction = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    action: z.enum(["reset_providers", "reset_status", "reset_key", "check_key"]),
+    providerId: z.number().int().positive().optional(),
+    key: z.string().trim().max(500).optional(),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const email = String(context.claims?.email ?? "").toLowerCase();
+    if (email !== "ishak777998@gmail.com") {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: permission, error } = await supabaseAdmin
+        .from("admin_subadmins").select("permissions").eq("user_id", context.userId).maybeSingle();
+      if (error) throw new Error("Could not verify Reset Key permission");
+      if (!(permission?.permissions ?? []).includes("reset_key")) throw new Error("You do not have permission to use Reset Key");
+    }
+    if ((data.action === "reset_key" || data.action === "check_key") && (!data.providerId || !data.key)) {
+      throw new Error("Select a provider and enter the customer key");
+    }
+    const apiKey = process.env["RESELLER_API_KEY"];
+    const masterKey = process.env["RESELLER_MASTER_KEY"];
+    if (!apiKey || !masterKey) throw new Error("Supplier API credentials are not configured on the server");
+    const body = new URLSearchParams({ api_key: apiKey, action: data.action });
+    if (data.providerId) body.set("provider_id", String(data.providerId));
+    if (data.key) body.set("key", data.key);
+    const response = await fetch("https://adminpanels.to/api/reseller_v1.php", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "x-master-key": masterKey },
+      body,
+      signal: AbortSignal.timeout(45000),
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result) throw new Error("Supplier API request failed");
+    return result;
   });
