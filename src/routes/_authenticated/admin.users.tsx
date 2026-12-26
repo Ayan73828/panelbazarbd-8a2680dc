@@ -183,7 +183,8 @@ function UserDetail({ user, onClose }: { user: U; onClose: () => void }) {
             { value: "wallet", label: "Wallet" }, { value: "support", label: "Support Inbox" },
             { value: "customer_agents", label: "Customer Agents" }, { value: "announcements", label: "Announcements" },
             { value: "telegram_broadcast", label: "Telegram Broadcast" }, { value: "homepage", label: "Homepage" },
-            { value: "settings", label: "Settings" },\n            { value: "reset_key", label: "Reset Key" },
+            { value: "settings", label: "Settings" },
+            { value: "reset_key", label: "Reset Key" },
           ].map((permission) => (
             <label key={permission.value} className="flex items-center gap-3 rounded-lg border border-border p-3 text-sm">
               <input type="checkbox" checked={permissions.includes(permission.value)} onChange={(e) => setPermissions((current) => e.target.checked ? [...new Set([...current, permission.value])] : current.filter((value) => value !== permission.value))} />
