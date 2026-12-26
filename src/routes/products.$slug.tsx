@@ -125,7 +125,8 @@ function ProductDetail() {
   const [active, setActive] = useState(0);
   const [mainImageFailed, setMainImageFailed] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
-  const rawVideoUrl = typeof p?.demo_url === "string" ? p.demo_url : "";\n  const videoSrc = productVideoSrc(rawVideoUrl);\n  const videoEmbedSrc = productVideoEmbedSrc(rawVideoUrl);
+  const rawVideoUrl = typeof p?.demo_url === "string" ? p.demo_url : "";
+  const videoSrc = productVideoSrc(rawVideoUrl);\n  const videoEmbedSrc = productVideoEmbedSrc(rawVideoUrl);
   useEffect(() => { setMainImageFailed(false); setVideoFailed(false); setActive(0); }, [p?.id, p?.image_url, p?.demo_url]);
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
@@ -191,7 +192,9 @@ function ProductDetail() {
         <div className="grid items-start gap-5 sm:gap-7 lg:grid-cols-2 lg:gap-10">
           <div>
             <div className="panel group relative mx-auto aspect-[5/3] w-full max-w-[440px] overflow-hidden border-white/[0.08] bg-surface-2 shadow-glow">
-              {videoSrc && !videoFailed ? (
+              {videoEmbedSrc && !videoFailed ? (
+                <iframe key={videoEmbedSrc} src={videoEmbedSrc} title={p.name + " video"} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen className="h-full w-full border-0 bg-black" />
+              ) : videoSrc && !videoFailed ? (
                 <video key={videoSrc} src={videoSrc} controls playsInline preload="metadata" onError={() => setVideoFailed(true)} className="h-full w-full object-contain bg-black" />
               ) : images[active] && !mainImageFailed ? (
                 <img referrerPolicy="no-referrer" src={images[active]} alt={p.name} fetchPriority="high" onError={() => setMainImageFailed(true)} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]" />
