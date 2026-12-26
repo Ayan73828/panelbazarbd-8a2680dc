@@ -62,7 +62,13 @@ function HomePage() {
   });
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const categoryNames = useMemo(() => new Map((categories.data ?? []).map((category) => [category.id, category.name])), [categories.data]);
-  const visibleProducts = (products.data ?? []).filter((product) => selectedCategory === "all" || product.category_id === selectedCategory);
+  const visibleProducts = (products.data ?? []).filter((product) => {
+    if (selectedCategory === "all") return true;
+    const categoryName = (categoryNames.get(product.category_id ?? "") ?? "").toLowerCase();
+    if (selectedCategory === "android") return categoryName.includes("android");
+    if (selectedCategory === "ios") return categoryName === "ios" || categoryName.includes("ios iphone");
+    return product.category_id === selectedCategory;
+  });
 
   return (
     <SiteLayout>
@@ -73,8 +79,14 @@ function HomePage() {
       </section>
       <section className="mx-auto w-full max-w-7xl px-4 pb-10 pt-3">
         <div className="-mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-2">
-          <button type="button" onClick={() => setSelectedCategory("all")} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition ${selectedCategory === "all" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:border-primary/50"}`}>All</button>
-          {(categories.data ?? []).map((category) => (
+          {[
+            { id: "all", label: "All" },
+            { id: "android", label: "Android" },
+            { id: "ios", label: "iOS" },
+          ].map((category) => (
+            <button key={category.id} type="button" onClick={() => setSelectedCategory(category.id)} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition ${selectedCategory === category.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:border-primary/50"}`}>{category.label}</button>
+          ))}
+          {(categories.data ?? []).filter((category) => !["ios", "android"].includes(category.name.toLowerCase())).map((category) => (
             <button key={category.id} type="button" onClick={() => setSelectedCategory(category.id)} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition ${selectedCategory === category.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:border-primary/50"}`}>{category.name}</button>
           ))}
         </div>
