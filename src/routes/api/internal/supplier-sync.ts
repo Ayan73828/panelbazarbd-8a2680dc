@@ -85,6 +85,31 @@ const mediaUrls = (...values: unknown[]): string[] => {
   return [...new Set(found)];
 };
 const INR_TO_BDT = 1.345;
+const DURATION_MARKUPS: Array<[number, number]> = [[1, 0.65], [3, 0.28], [6, 0.30], [12, 0.22], [24, 0.47], [72, 0.15], [168, 0.13], [720, 0.45]];
+const durationHours = (value: string) => {
+  const match = value.toLowerCase().match(/(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|d|day|days|m|month|months)/);
+  if (!match) return null;
+  const amount = Number(match[1]);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  return amount * (match[2].startsWith("h") ? 1 : match[2].startsWith("m") ? 720 : 24);
+};
+const retailPriceFromResellerInr = (resellerInr: number, duration: string) => {
+  const hours = durationHours(duration);
+  if (hours === null) return null;
+  let markup = DURATION_MARKUPS[0][1];
+  if (hours >= DURATION_MARKUPS[DURATION_MARKUPS.length - 1][0]) markup = DURATION_MARKUPS[DURATION_MARKUPS.length - 1][1];
+  else if (hours <= DURATION_MARKUPS[0][0]) markup = DURATION_MARKUPS[0][1];
+  else for (let i = 0; i < DURATION_MARKUPS.length - 1; i++) {
+    const [leftHours, leftMarkup] = DURATION_MARKUPS[i];
+    const [rightHours, rightMarkup] = DURATION_MARKUPS[i + 1];
+    if (hours >= leftHours && hours <= rightHours) {
+      const ratio = (hours - leftHours) / (rightHours - leftHours);
+      markup = leftMarkup + (rightMarkup - leftMarkup) * ratio;
+      break;
+    }
+  }
+  return Math.round((resellerInr * INR_TO_BDT * (1 + markup)) / 5) * 5;
+};
 async function supplier(action: string, apiKey: string) {
   const body = new URLSearchParams({ api_key: apiKey, action });
   const response = await fetch("https://adminpanels.to/api/reseller_v1.php", {
@@ -194,13 +219,17 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         if (video) productsWithVideos++;
         if (setup) productsWithSetupLinks++;
         if (updateLink) productsWithExternalLinks++;
+        const retailPriceCandidates = variants.map((variant) => {
+          const resellerInr = priceValue(variant, ["reseller_price", "resellerPrice", "price_reseller", "reseller", "R", "r", "reseller_price_inr", "reseller_rate", "reseller_amount", "resellerRate", "resellerAmount"]);
+          return resellerInr === null ? null : retailPriceFromResellerInr(resellerInr, durationOf(variant));
+        }).filter((value): value is number => value !== null);
         const productPatch: Row = {
           name, provider_product_id: pid, provider_name: "adminpanels.to", provider_auto_api: productUsesAutoApi,
           provider_status: effectiveProductState, is_active: true, category_id: null,
           status: effectiveProductState === "active" ? "in_stock" : "out_of_stock",
         };
-        // Catalogue reconciliation must not overwrite an existing website retail price.
-        if (!productMatch) productPatch.price = 0;
+        // Preserve manually configured prices; fill missing product-card price from the lowest supplier R-based package price.
+        if (!productMatch || Number(productMatch.price ?? 0) <= 0) productPatch.price = retailPriceCandidates.length ? Math.min(...retailPriceCandidates) : 0;
         const productStock = numStock(supplierProduct);
         if (productStock !== null) productPatch.provider_stock = productStock;
         if (image) { productPatch.image_url = image; productPatch.images = imageUrls; }
@@ -216,7 +245,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           const slug = existingProducts.some((p) => p.slug === baseSlug) ? baseSlug + "-" + pid : baseSlug;
           await db(url, serviceKey, "products", { method: "POST", body: JSON.stringify({
             ...productPatch, slug, short_description: str(supplierProduct.description) || null,
-            features: [], images: image ? [image] : [], price: 0, discount_price: null, stock: 0,
+            features: [], images: image ? [image] : [], price: productPatch.price ?? 0, discount_price: null, stock: 0,
             status: "out_of_stock", is_featured: false, is_best_seller: false, is_demo: false, is_verified: false,
             sort_order: existingProducts.length + addedProducts + 1,
           }) });
@@ -245,10 +274,11 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
             provider_duration: duration, provider_auto_api: isAutoApi(variant), provider_status: variantState, is_active: true,
           };
           const supplierResellerPrice = priceValue(variant, ["reseller_price", "resellerPrice", "price_reseller", "reseller", "R", "r", "reseller_price_inr", "reseller_rate", "reseller_amount", "resellerRate", "resellerAmount"]);
-          // Keep all supplier quotes separate from customer-facing website pricing.
-          patch.supplier_user_price = priceValue(variant, ["user_price", "userPrice", "price_user", "U", "u"]);
+          // Use supplier reseller R (INR) only; U and Pro prices are ignored.
           patch.supplier_reseller_price = supplierResellerPrice;
-          patch.supplier_pro_price = priceValue(variant, ["pro_price", "proPrice", "price_pro", "Pro", "pro"]);
+          const retailPrice = supplierResellerPrice === null ? null : retailPriceFromResellerInr(supplierResellerPrice, duration);
+          if (retailPrice !== null) patch.price = retailPrice;
+          if (supplierResellerPrice !== null) supplierPriceRows++;
           if (supplierResellerPrice !== null) supplierPriceRows++;
           if (stock !== null) patch.provider_stock = stock;
           patch.is_active = true;
