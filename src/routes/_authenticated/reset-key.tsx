@@ -2,8 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { LockKeyhole, RotateCcw, ArrowLeft, Home, CheckCircle2 } from "lucide-react";
-import { supplierResetKeyAction } from "@/lib/admin.functions";
+import { LockKeyhole, RotateCcw, ArrowLeft, Home, CheckCircle2, Crown, ShieldCheck } from "lucide-react";
+import { supplierResetKeyAction, canCurrentUserUseResetKey, requestResetDevicePremiumAccess } from "@/lib/admin.functions";
 import { PageHeader } from "@/components/site/SiteLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,6 +44,12 @@ export const Route = createFileRoute("/_authenticated/reset-key")({ component: R
 
 function ResetKeyPage() {
   const runAction = useServerFn(supplierResetKeyAction);
+  const checkAccess = useServerFn(canCurrentUserUseResetKey);
+  const requestAccess = useServerFn(requestResetDevicePremiumAccess);
+  const [accessAllowed, setAccessAllowed] = useState(false);
+  const [accessChecked, setAccessChecked] = useState(false);
+  const [requestBusy, setRequestBusy] = useState(false);
+  const [requestMessage, setRequestMessage] = useState("");
   const [providerId, setProviderId] = useState("");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -68,7 +74,34 @@ function ResetKeyPage() {
     }
   };
 
-  useEffect(() => { void loadProviders(); }, []);
+  useEffect(() => {
+    let active = true;
+    void checkAccess().then((result) => {
+      if (!active) return;
+      setAccessAllowed(!!result.allowed);
+      setAccessChecked(true);
+      if (result.allowed) void loadProviders();
+    }).catch((error) => {
+      if (!active) return;
+      setAccessChecked(true);
+      toast.error(error instanceof Error ? error.message : "Could not verify Premium access");
+    });
+    return () => { active = false; };
+  }, []);
+
+  const submitAccessRequest = async () => {
+    setRequestBusy(true);
+    try {
+      const response = await requestAccess();
+      setRequestMessage(response.alreadyAllowed ? "আপনার Premium Access ইতিমধ্যে চালু আছে। পেজটি Refresh করুন।" : response.pending ? "আপনার request আগেই জমা আছে। Admin approval-এর জন্য অপেক্ষা করুন।" : "Request সফলভাবে Admin-এর কাছে পাঠানো হয়েছে। Approval হলে Telegram-এ জানানো হবে।");
+      if (response.alreadyAllowed) setAccessAllowed(true);
+      toast.success(response.alreadyAllowed ? "Premium access active" : "Request submitted");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Request could not be submitted";
+      setRequestMessage(message);
+      toast.error(message);
+    } finally { setRequestBusy(false); }
+  };
 
   const run = async (action: "reset_key" | "check_key") => {
     if (!providerId) {
@@ -101,8 +134,14 @@ function ResetKeyPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-5 p-4 pb-28">
       <div className="flex items-center justify-between gap-2"><Button type="button" variant="outline" size="sm" onClick={() => window.history.back()}><ArrowLeft className="mr-2 h-4 w-4" /> Back</Button><Button asChild variant="ghost" size="sm"><Link to="/"><Home className="mr-2 h-4 w-4" /> Home</Link></Button></div>
-      <PageHeader title="Reset Devices" description="Select a hack, enter the customer's key, then check or reset its device binding." />
-      <div className="panel space-y-3 p-4">
+      <PageHeader title="Reset Devices" description="Premium Reseller feature. Access requires admin approval." />
+      {!accessChecked ? <div className="panel p-5 text-center text-sm text-muted-foreground">Checking Premium access...</div> : !accessAllowed ? <div className="panel space-y-4 p-5 text-center">
+        <Crown className="mx-auto h-10 w-10 text-primary" />
+        <h2 className="text-lg font-semibold">Only for Reseller</h2>
+        <p className="text-sm text-muted-foreground">Reset Devices ব্যবহার করতে Premium access লাগবে। Request পাঠালে Admin approve করলে নির্দিষ্ট সময়ের জন্য access চালু হবে।</p>
+        <Button className="w-full" disabled={requestBusy} onClick={() => void submitAccessRequest()}><ShieldCheck className="mr-2 h-4 w-4" /> {requestBusy ? "Sending request..." : "Request for Reset Premium Access"}</Button>
+        {requestMessage && <p className="text-sm text-muted-foreground">{requestMessage}</p>}
+      </div> : <><div className="panel space-y-3 p-4">
         <div className="flex items-center gap-2 font-semibold"><LockKeyhole className="h-5 w-5 text-primary" /> Select hack</div>
         <select aria-label="Select hack" className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm" value={providerId} disabled={loadingProviders || providerOptions.length === 0} onChange={(e) => setProviderId(e.target.value)}>
           <option value="">{loadingProviders ? "Loading hack names..." : "Select hack name"}</option>
@@ -115,7 +154,7 @@ function ResetKeyPage() {
         </div>
         <p className="text-xs text-muted-foreground">Hack ID and provider details are selected automatically in the background. Reset sends a real request to the supplier.</p>
       </div>
-      {result && <section className="panel p-4"><h2 className="font-semibold">Result</h2><p className="mt-2 text-sm">{result.msg || result.status || "Request processed"}</p></section>}
+      {result && <section className="panel p-4"><h2 className="font-semibold">Result</h2><p className="mt-2 text-sm">{result.msg || result.status || "Request processed"}</p></section>}</>}
     </div>
   );
 }
