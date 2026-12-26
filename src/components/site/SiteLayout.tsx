@@ -11,6 +11,7 @@ import {
   Sparkles,
   Gift,
   KeyRound,
+  LockKeyhole,
   LifeBuoy,
   LogOut,
   ShoppingBag,
@@ -51,7 +52,7 @@ const bottomNav = [
 export function SiteLayout({ children }: { children: ReactNode }) {
   const { settings } = useSettings();
   const { user, profile, isAdmin, isOwner, loading: authLoading } = useAuth();
-  const visibleBottomNav = user ? bottomNav : [
+  const visibleBottomNav = user ? (isOwner ? [...bottomNav, { to: "/reset-key", label: "Reset Key", icon: LockKeyhole }] : bottomNav) : [
     { to: "/", label: "Home", icon: Home },
     { to: "/products", label: "Products", icon: Package },
     { to: "/reseller", label: "Reseller", icon: Store },
