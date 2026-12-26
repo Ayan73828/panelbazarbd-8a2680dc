@@ -173,12 +173,10 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         merged.set(pid, next);
       }
       if (!merged.size) throw new Error("Supplier catalogue is empty or returned no product IDs");
-      const [products, packages, categories] = await Promise.all([
+      const [products, packages] = await Promise.all([
         db(url, serviceKey, "products?select=*"),
         db(url, serviceKey, "product_packages?select=*"),
-        db(url, serviceKey, "categories?select=id,name"),
       ]);
-      const catRows = categories as Row[];
       const existingProducts = products as Row[];
       const existingPackages = packages as Row[];
       const livePids = new Set(merged.keys());
@@ -193,10 +191,11 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         const variants = variantsOf(supplierProduct);
         const state = stateOf(supplierProduct);
         if (state === "maintenance") maintenanceCount++;
-        const categoryId = categoryFor(supplierProduct, catRows);
-        const productMatch = existingProducts.filter((p) => normalizeName(p.name) === normalizeName(name))
-          .sort((a, b) => Number(!!b.is_active) - Number(!!a.is_active) || Number(!!b.provider_auto_api) - Number(!!a.provider_auto_api))[0]
-          ?? existingProducts.find((p) => p.provider_auto_api === true && str(p.provider_product_id) === pid);
+        // Supplier PID is the stable identity. Match it before the display name so a renamed or
+        // previously mis-mapped product cannot steal another panel's packages.
+        const productMatch = existingProducts.find((p) => str(p.provider_product_id) === pid)
+          ?? existingProducts.filter((p) => normalizeName(p.name) === normalizeName(name) && (!str(p.provider_product_id) || str(p.provider_product_id) === pid))
+            .sort((a, b) => Number(!!b.is_active) - Number(!!a.is_active))[0];
         const image = str(supplierProduct.image ?? supplierProduct.image_url ?? supplierProduct.image_link ?? supplierProduct.thumbnail ?? supplierProduct.img ?? supplierProduct.photo);
         const video = str(supplierProduct.video_link ?? supplierProduct.video_url ?? supplierProduct.demo_url ?? supplierProduct.video ?? supplierProduct.youtube_url ?? supplierProduct.links?.video_link ?? supplierProduct.links?.video ?? supplierProduct.links?.demo ?? supplierProduct.video_file);
         const setup = str(supplierProduct.setup_video_link ?? supplierProduct.tutorial_url ?? supplierProduct.setup_link ?? supplierProduct.links?.setup_video_link ?? supplierProduct.links?.tutorial ?? supplierProduct.setup_video ?? supplierProduct.guide_url);
@@ -214,12 +213,12 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           : null;
         const productPatch: Row = {
           name, provider_product_id: pid, provider_name: "adminpanels.to", provider_auto_api: true,
-          provider_status: state, is_active: true,
+          provider_status: state, is_active: true, category_id: null,
         };
-        productPatch.price = productRetailPrice ?? 0;
+        // Catalogue reconciliation must not overwrite an existing website retail price.
+        if (!productMatch) productPatch.price = 0;
         const productStock = numStock(supplierProduct);
         if (productStock !== null) productPatch.provider_stock = productStock;
-        if (categoryId) productPatch.category_id = categoryId;
         if (image) { productPatch.image_url = image; productPatch.images = [image]; }
         if (video) productPatch.demo_url = video;
         if (setup) productPatch.setup_tutorial_url = setup;
@@ -262,11 +261,8 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
             provider_duration: duration, provider_auto_api: true, provider_status: variantState, is_active: true,
           };
           const supplierResellerPrice = priceValue(variant, ["reseller_price", "resellerPrice", "price_reseller", "reseller", "R", "r", "reseller_price_inr", "reseller_rate", "reseller_amount", "resellerRate", "resellerAmount"]);
-          patch.supplier_user_price = null;
-          patch.supplier_pro_price = null;
-          patch.pro_reseller_price = null;
+          // Keep supplier quote metadata separate from customer-facing website pricing.
           patch.supplier_reseller_price = supplierResellerPrice;
-          patch.price = supplierResellerPrice === null ? 0 : retailPriceFromReseller(supplierResellerPrice, pid, duration);
           if (supplierResellerPrice !== null) supplierPriceRows++;
           if (stock !== null) patch.provider_stock = stock;
           patch.is_active = true;
@@ -276,13 +272,13 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
             updatedPackages++;
           } else {
             await db(url, serviceKey, "product_packages", { method: "POST", body: JSON.stringify({
-              ...patch, sort_order: existingPackages.filter((p) => p.product_id === productId).length + addedPackages + 1,
+              ...patch, price: 0, sort_order: existingPackages.filter((p) => p.product_id === productId).length + addedPackages + 1,
             }) });
             addedPackages++;
           }
         }
       }
-      const authoritativeCatalogue = merged.size === 55 && livePids.size === 55 && processedProducts === 55;
+      const authoritativeCatalogue = merged.size === 63 && livePids.size === 63 && processedProducts === 63;
       if (authoritativeCatalogue) {
         for (const old of existingProducts.filter((p) => p.provider_auto_api === true && ["adminpanels.to", "banti bhaiya"].includes(str(p.provider_name).toLowerCase()) && p.is_active && !matchedProductIds.has(String(p.id)))) {
           await db(url, serviceKey, "products?id=eq." + encodeURIComponent(old.id), { method: "PATCH", body: JSON.stringify({ is_active: false, provider_status: "unavailable" }) });
