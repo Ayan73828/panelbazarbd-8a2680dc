@@ -37,7 +37,6 @@ import { useMyOrders, useMyTransactions } from "@/hooks/useMyData";
 import { money, tgLink, telLink, waLink } from "@/lib/site";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { canCurrentUserUseResetKey } from "@/lib/admin.functions";
 import { getCartCount } from "@/lib/cart";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -52,16 +51,6 @@ const bottomNav = [
 export function SiteLayout({ children }: { children: ReactNode }) {
   const { settings } = useSettings();
   const { user, profile, isAdmin, isOwner, loading: authLoading } = useAuth();
-  const checkResetKeyAccess = useServerFn(canCurrentUserUseResetKey);
-  const [canUseResetKey, setCanUseResetKey] = useState(false);
-  useEffect(() => {
-    let active = true;
-    setCanUseResetKey(false);
-    if (user?.id) {
-      void checkResetKeyAccess().then((result) => { if (active) setCanUseResetKey(!!result.allowed); }).catch(() => { if (active) setCanUseResetKey(false); });
-    }
-    return () => { active = false; };
-  }, [user?.id, checkResetKeyAccess]);
   const visibleBottomNav = user ? [...bottomNav, { to: "/reset-key", label: "Reset Devices", icon: LockKeyhole }] : [
     { to: "/products", label: "Products", icon: Package },
     { to: "/reseller", label: "Reseller", icon: Store },
