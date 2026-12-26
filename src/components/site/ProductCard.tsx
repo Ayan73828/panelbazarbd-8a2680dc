@@ -43,7 +43,7 @@ export function ProductCard({
   const maintenance = ["maintenance", "under_maintenance", "under maintenance"].includes(String(product.provider_status ?? "").trim().toLowerCase());
   const supplierVideoUrl = String(product.demo_url ?? "").trim();
   const directVideo = /\.(mp4|webm|ogg|m3u8)(\?.*)?$/i.test(supplierVideoUrl);
-  const hasSupplierVideo = !!supplierVideoUrl && !/(^|\\.)t\\.me\\//i.test(supplierVideoUrl);
+  const hasSupplierVideo = !!supplierVideoUrl && (() => { try { const host = new URL(supplierVideoUrl).hostname.toLowerCase(); return host !== "t.me" && !host.endsWith(".t.me"); } catch { return false; } })();
   const videoId = (() => {
     try {
       const url = new URL(supplierVideoUrl);
