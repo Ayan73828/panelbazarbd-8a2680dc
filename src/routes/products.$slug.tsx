@@ -40,7 +40,7 @@ const packagesQuery = (productId: string) =>
     queryFn: async () => {
       const { data, error } = await supabase
         .from("product_packages")
-        .select("id,name,duration,price,pro_reseller_price,sort_order,provider_auto_api,provider_product_id,provider_duration")
+        .select("id,name,duration,price,pro_reseller_price,sort_order,provider_auto_api,provider_product_id,provider_duration,provider_status")
         .eq("product_id", productId)
         .eq("is_active", true)
         .order("sort_order");
@@ -279,7 +279,7 @@ function ProductDetail() {
   );
 }
 
-type Pkg = { id: string; name: string; duration: string; price: number; pro_reseller_price?: number | null; available: number; provider_auto_api?: boolean; provider_product_id?: string | null; provider_duration?: string | null };
+type Pkg = { id: string; name: string; duration: string; price: number; pro_reseller_price?: number | null; available: number; provider_auto_api?: boolean; provider_product_id?: string | null; provider_duration?: string | null; provider_status?: string | null };
 
 function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, packagesError, onRetryPackages }: { open: boolean; onOpenChange: (v: boolean) => void; product: { id: string; name: string; unit: number; slug: string; stock: number }; packages: Pkg[]; packagesLoading: boolean; packagesError: boolean; onRetryPackages: () => void }) {
   const { user, profile, refresh } = useAuth();
@@ -579,8 +579,8 @@ function BuyDialog({ open, onOpenChange, product, packages, packagesLoading, pac
                           const selectedBase = profile?.is_pro_reseller ? (pk.pro_reseller_price ?? 0) : profile?.is_reseller ? Math.round(pk.price * (100 - discountPercent)) / 100 : pk.price;
                           const selectedPrice = campaignPercent ? Math.round(selectedBase * (100 - campaignPercent)) / 100 : selectedBase;
                           return (
-                            <option key={pk.id} value={pk.id} disabled={selectedBase <= 0}>
-                              {pk.duration || pk.name} — {selectedBase > 0 ? money(selectedPrice, cur) : "Pro price not set"}
+                            <option key={pk.id} value={pk.id} disabled={selectedBase <= 0 || ["maintenance", "under_maintenance", "under maintenance", "out_of_stock"].includes(String(pk.provider_status ?? "").toLowerCase())}>
+                              {pk.duration || pk.name} — {["maintenance", "under_maintenance", "under maintenance"].includes(String(pk.provider_status ?? "").toLowerCase()) ? "Maintenance" : selectedBase > 0 ? money(selectedPrice, cur) : "Pro price not set"}
                             </option>
                           );
                         })}
