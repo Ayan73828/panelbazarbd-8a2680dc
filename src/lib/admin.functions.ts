@@ -306,12 +306,20 @@ export const supplierResetKeyAction = createServerFn({ method: "POST" })
     key: z.string().trim().max(500).optional(),
   }).parse(d))
   .handler(async ({ data, context }) => {
-    const email = String(context.claims?.email ?? "").toLowerCase();
+    const email = String(context.claims?.email ?? "").trim().toLowerCase();
     if (email !== MAIN_ADMIN_EMAIL) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { data: allowed, error } = await supabaseAdmin.from("reset_key_users").select("email").eq("email", email).maybeSingle();
-      if (error) throw new Error("Could not verify Reset Devices access");
-      if (!allowed) throw new Error("Your Gmail is not authorized to use Reset Devices");
+      const [{ data: link }, { data: account }] = await Promise.all([
+        supabaseAdmin.from("telegram_links").select("telegram_chat_id").eq("user_id", context.userId).maybeSingle(),
+        supabaseAdmin.from("telegram_accounts").select("telegram_chat_id").eq("user_id", context.userId).maybeSingle(),
+      ]);
+      const chatId = link?.telegram_chat_id ?? account?.telegram_chat_id;
+      if (!chatId) throw new Error("Link your Telegram account to use Reset Devices");
+      const { data: allowed, error } = await supabaseAdmin.from("reset_key_users").select("expires_at").eq("telegram_chat_id", chatId).maybeSingle();
+      if (error) throw new Error("Could not verify Reset Devices Premium access");
+      if (!allowed || (allowed.expires_at && new Date(allowed.expires_at).getTime() <= Date.now())) {
+        throw new Error("Reset Devices Premium access is not active. Request premium access first.");
+      }
     }
     if ((data.action === "reset_key" || data.action === "check_key") && (!data.providerId || !data.key)) {
       throw new Error("Select a provider and enter the customer key");
