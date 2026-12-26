@@ -1,8 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { toast } from "sonner";
-import { LockKeyhole, RotateCcw, Search, Activity } from "lucide-react";
+import { LockKeyhole, RotateCcw, Search, Activity, ArrowLeft, Home } from "lucide-react";
 import { supplierResetKeyAction } from "@/lib/admin.functions";
 import { PageHeader } from "@/components/site/SiteLayout";
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,8 @@ function ResetKeyPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 p-4 pb-28">
-      <PageHeader title="Reset Key" description="Restricted supplier key tools. Access is controlled by the main admin." />
+      <div className="flex items-center justify-between gap-2"><Button asChild variant="outline" size="sm"><Link to="/"><ArrowLeft className="mr-2 h-4 w-4" /> Back</Link></Button><Button asChild variant="ghost" size="sm"><Link to="/"><Home className="mr-2 h-4 w-4" /> Home</Link></Button></div>
+      <PageHeader title="Reset Key" description="Restricted supplier key tools. Access is managed by the main admin." />
       <div className="panel space-y-3 p-4">
         <div className="flex items-center gap-2 font-semibold"><LockKeyhole className="h-5 w-5 text-primary" /> Provider & customer key</div>
         <Input inputMode="numeric" placeholder="Provider ID (Hack ID)" value={providerId} onChange={(e) => setProviderId(e.target.value.replace(/\D/g, ""))} />
