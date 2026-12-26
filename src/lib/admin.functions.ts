@@ -315,7 +315,7 @@ export const supplierResetKeyAction = createServerFn({ method: "POST" })
       ]);
       const chatId = link?.telegram_chat_id ?? account?.telegram_chat_id;
       if (!chatId) throw new Error("Link your Telegram account to use Reset Devices");
-      const { data: allowed, error } = await supabaseAdmin.from("reset_key_users").select("expires_at").eq("telegram_chat_id", chatId).maybeSingle();
+      const { data: allowed, error } = await supabaseAdmin.from("reset_device_premium_users").select("expires_at").eq("telegram_chat_id", chatId).maybeSingle();
       if (error) throw new Error("Could not verify Reset Devices Premium access");
       if (!allowed || (allowed.expires_at && new Date(allowed.expires_at).getTime() <= Date.now())) {
         throw new Error("Reset Devices Premium access is not active. Request premium access first.");
@@ -419,7 +419,7 @@ export const adminListResetKeyUsers = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await assertMainResetAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await supabaseAdmin.from("reset_key_users")
+    const { data, error } = await supabaseAdmin.from("reset_device_premium_users")
       .select("telegram_chat_id,created_at,expires_at,approved_by")
       .not("telegram_chat_id", "is", null).order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
@@ -449,7 +449,7 @@ export const adminAddResetKeyUser = createServerFn({ method: "POST" })
     const chatId = Number(data.telegramChatId);
     const expiresAt = new Date(Date.now() + data.durationHours * 60 * 60 * 1000).toISOString();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin.from("reset_key_users").upsert({
+    const { error } = await supabaseAdmin.from("reset_device_premium_users").upsert({
       telegram_chat_id: chatId, expires_at: expiresAt, approved_by: context.userId, created_by: context.userId,
     }, { onConflict: "telegram_chat_id" });
     if (error) throw new Error(error.message);
@@ -462,7 +462,7 @@ export const adminRemoveResetKeyUser = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertMainResetAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin.from("reset_key_users").delete().eq("telegram_chat_id", Number(data.telegramChatId));
+    const { error } = await supabaseAdmin.from("reset_device_premium_users").delete().eq("telegram_chat_id", Number(data.telegramChatId));
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -483,7 +483,7 @@ export const adminReviewResetDeviceRequest = createServerFn({ method: "POST" })
     if (data.approve) {
       if (!data.durationHours) throw new Error("Choose a premium access duration");
       const expiresAt = new Date(Date.now() + data.durationHours * 60 * 60 * 1000).toISOString();
-      const { error } = await supabaseAdmin.from("reset_key_users").upsert({
+      const { error } = await supabaseAdmin.from("reset_device_premium_users").upsert({
         telegram_chat_id: request.telegram_chat_id, expires_at: expiresAt, approved_by: context.userId, created_by: context.userId,
       }, { onConflict: "telegram_chat_id" });
       if (error) throw new Error(error.message);
@@ -512,7 +512,7 @@ export const requestResetDevicePremiumAccess = createServerFn({ method: "POST" }
     ]);
     const telegram = link ?? account;
     if (!telegram?.telegram_chat_id) throw new Error("আগে Telegram bot-এর সাথে account link করুন।");
-    const { data: existing } = await supabaseAdmin.from("reset_key_users").select("expires_at").eq("telegram_chat_id", telegram.telegram_chat_id).maybeSingle();
+    const { data: existing } = await supabaseAdmin.from("reset_device_premium_users").select("expires_at").eq("telegram_chat_id", telegram.telegram_chat_id).maybeSingle();
     if (existing && (!existing.expires_at || new Date(existing.expires_at).getTime() > Date.now())) return { ok: true, alreadyAllowed: true };
     const { data: pending } = await supabaseAdmin.from("reset_device_requests").select("id").eq("telegram_chat_id", telegram.telegram_chat_id).eq("status", "pending").maybeSingle();
     if (pending) return { ok: true, pending: true };
@@ -551,7 +551,7 @@ export const canCurrentUserUseResetKey = createServerFn({ method: "GET" })
     ]);
     const chatId = link?.telegram_chat_id ?? account?.telegram_chat_id;
     if (!chatId) return { allowed: false, linkedTelegram: false };
-    const { data, error } = await supabaseAdmin.from("reset_key_users").select("expires_at").eq("telegram_chat_id", chatId).maybeSingle();
+    const { data, error } = await supabaseAdmin.from("reset_device_premium_users").select("expires_at").eq("telegram_chat_id", chatId).maybeSingle();
     if (error) throw new Error("Could not verify Reset Devices access");
     return { allowed: !!data && (!data.expires_at || new Date(data.expires_at).getTime() > Date.now()), linkedTelegram: true };
   });
