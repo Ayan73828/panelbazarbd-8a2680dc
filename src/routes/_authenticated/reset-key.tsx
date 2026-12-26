@@ -16,6 +16,8 @@ const knownProviders: Record<number, string> = {
   4: "SILENT CHEAT FF ROOT",
   9: "DRIPCLIENT KEY RESET",
 };
+const fallbackProviders: Provider[] = Object.entries(knownProviders)
+  .map(([id, name]) => ({ id: Number(id), name }));
 function extractProviders(response: unknown): Provider[] {
   const root = response as Record<string, unknown> | null;
   const candidates = [root?.providers, root?.data, root?.result, root?.items];
@@ -50,11 +52,11 @@ function ResetKeyPage() {
   const [accessChecked, setAccessChecked] = useState(false);
   const [requestBusy, setRequestBusy] = useState(false);
   const [requestMessage, setRequestMessage] = useState("");
-  const [providerId, setProviderId] = useState("");
+  const [providerId, setProviderId] = useState(String(fallbackProviders[0].id));
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [loadingProviders, setLoadingProviders] = useState(true);
-  const [providerOptions, setProviderOptions] = useState<Provider[]>([]);
+  const [providerOptions, setProviderOptions] = useState<Provider[]>(fallbackProviders);
   const [result, setResult] = useState<{ status?: string; msg?: string } | null>(null);
 
   const loadProviders = async () => {
@@ -62,13 +64,19 @@ function ResetKeyPage() {
     try {
       const response = await runAction({ data: { action: "reset_providers" } });
       const options = extractProviders(response);
-      setProviderOptions(options);
-      if (options.length) setProviderId((current) => current || String(options[0].id));
-      else toast.error("No reset providers were returned by supplier");
+      if (options.length) {
+        setProviderOptions(options);
+        setProviderId((current) => options.some((item) => String(item.id) === current) ? current : String(options[0].id));
+      } else {
+        setProviderOptions(fallbackProviders);
+        setProviderId((current) => current || String(fallbackProviders[0].id));
+        toast.info("Using saved provider list because supplier returned an empty list");
+      }
     } catch (error) {
-      setProviderOptions([]);
-      setProviderId("");
-      toast.error(error instanceof Error ? error.message : "Could not load provider list");
+      // Keep the saved provider list usable if the supplier's provider-list endpoint is slow or unavailable.
+      setProviderOptions((current) => current.length ? current : fallbackProviders);
+      setProviderId((current) => current || String(fallbackProviders[0].id));
+      toast.info("Supplier provider list is unavailable. Using saved providers; Check/Reset will still contact the supplier.");
     } finally {
       setLoadingProviders(false);
     }
@@ -143,13 +151,13 @@ function ResetKeyPage() {
         {requestMessage && <p className="text-sm text-muted-foreground">{requestMessage}</p>}
       </div> : <><div className="panel space-y-3 p-4">
         <div className="flex items-center gap-2 font-semibold"><LockKeyhole className="h-5 w-5 text-primary" /> Select hack</div>
-        <select aria-label="Select hack" className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm" value={providerId} disabled={loadingProviders || providerOptions.length === 0} onChange={(e) => setProviderId(e.target.value)}>
-          <option value="">{loadingProviders ? "Loading hack names..." : "Select hack name"}</option>
+        <select aria-label="Select hack" className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm" value={providerId} disabled={providerOptions.length === 0} onChange={(e) => setProviderId(e.target.value)}>
+          <option value="">{loadingProviders ? "Saved list ready — refreshing supplier list..." : "Select hack name"}</option>
           {providerOptions.map((provider) => <option key={provider.id} value={String(provider.id)}>{provider.name}</option>)}
         </select>
         <Input placeholder="Customer key" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" />
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="outline" disabled={busy || loadingProviders || !providerId || !key.trim()} onClick={() => void run("check_key")}><CheckCircle2 className="mr-2 h-4 w-4" /> Check</Button>
+          <Button variant="outline" disabled={busy || !providerId || !key.trim()} onClick={() => void run("check_key")}><CheckCircle2 className="mr-2 h-4 w-4" /> Check</Button>
           <Button disabled={busy || loadingProviders || !providerId || !key.trim()} onClick={() => void run("reset_key")}><RotateCcw className="mr-2 h-4 w-4" /> Reset</Button>
         </div>
         <p className="text-xs text-muted-foreground">Hack ID and provider details are selected automatically in the background. Reset sends a real request to the supplier.</p>
