@@ -210,21 +210,23 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           ?? existingProducts.filter((p) => normalizeName(p.name) === normalizeName(name) && (!str(p.provider_product_id) || str(p.provider_product_id) === pid))
             .sort((a, b) => Number(!!b.is_active) - Number(!!a.is_active))[0];
         const imageUrls = mediaUrls(
-          supplierProduct.image, supplierProduct.image_url, supplierProduct.image_link, supplierProduct.thumbnail,
-          supplierProduct.img, supplierProduct.photo, supplierProduct.images, supplierProduct.gallery,
-          supplierProduct.photos, supplierProduct.media?.images, supplierProduct.links?.images,
+          supplierProduct.image, supplierProduct.image_url, supplierProduct.imageUrl, supplierProduct.image_link, supplierProduct.imageLink,
+          supplierProduct.thumbnail, supplierProduct.thumbnail_url, supplierProduct.thumbnailUrl, supplierProduct.img, supplierProduct.photo, supplierProduct.photo_url, supplierProduct.photoUrl,
+          supplierProduct.images, supplierProduct.gallery, supplierProduct.photos, supplierProduct.media?.image, supplierProduct.media?.image_url, supplierProduct.media?.imageUrl,
+          supplierProduct.media?.images, supplierProduct.links?.images,
         );
         const image = imageUrls[0] ?? "";
         const videoCandidates = mediaUrls(
-          supplierProduct.video_link, supplierProduct.video_url, supplierProduct.video, supplierProduct.youtube_url,
-          supplierProduct.video_file, supplierProduct.video_preview, supplierProduct.preview_video, supplierProduct.demo_video,
-          supplierProduct.videos, supplierProduct.media?.videos, supplierProduct.links?.video_link, supplierProduct.links?.video,
+          supplierProduct.video_link, supplierProduct.videoLink, supplierProduct.video_url, supplierProduct.videoUrl, supplierProduct.video, supplierProduct.youtube_url, supplierProduct.youtubeUrl,
+          supplierProduct.video_file, supplierProduct.videoFile, supplierProduct.video_preview, supplierProduct.preview_video, supplierProduct.previewVideo, supplierProduct.demo_video, supplierProduct.demoVideo,
+          supplierProduct.videos, supplierProduct.media?.video, supplierProduct.media?.video_url, supplierProduct.media?.videoUrl, supplierProduct.media?.videos,
+          supplierProduct.links?.video_link, supplierProduct.links?.videoLink, supplierProduct.links?.video,
         );
         const video = videoCandidates.find(isLikelyVideoUrl)
           ?? mediaUrls(supplierProduct.demo_url).find(isLikelyVideoUrl) ?? "";
         const setup = str(supplierProduct.setup_video_link ?? supplierProduct.tutorial_url ?? supplierProduct.setup_link ?? supplierProduct.links?.setup_video_link ?? supplierProduct.links?.tutorial ?? supplierProduct.setup_video ?? supplierProduct.guide_url);
         const updateLink = str(supplierProduct.link ?? supplierProduct.website ?? supplierProduct.download_url ?? supplierProduct.links?.link ?? supplierProduct.links?.download);
-        if (image) productsWithImages++;
+        if (!video && image) productsWithImages++;
         if (video) productsWithVideos++;
         if (setup) productsWithSetupLinks++;
         if (updateLink) productsWithExternalLinks++;
