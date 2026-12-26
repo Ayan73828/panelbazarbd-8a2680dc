@@ -288,7 +288,7 @@ export const adminRunSupplierSync = createServerFn({ method: "POST" })
       method: "POST",
       headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
       body: "{}",
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(180_000),
     });
     const result = await response.json().catch(() => ({})) as Record<string, unknown>;
     if (!response.ok || result.ok !== true) {
