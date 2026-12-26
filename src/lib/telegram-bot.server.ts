@@ -387,7 +387,7 @@ async function handleUpdateInternal(u: any) {
     const key = text.trim();
     if (!key) return send(chatId, "Customer key লিখুন।");
     await setState(chatId, "reset_devices_confirm", { ...st.data, customer_key: key });
-    return send(chatId, "🔐 <b>Customer key received</b>\\n\\nProvider: <b>" + esc(st.data?.reset_provider_name ?? st.data?.reset_provider_id) + "</b>\\nKey securely captured.\\n\\nএখন Check অথবা Reset নির্বাচন করুন।", {
+    return send(chatId, "🔐 <b>Customer key received</b>\n\nProvider: <b>" + esc(st.data?.reset_provider_name ?? st.data?.reset_provider_id) + "</b>\nKey securely captured.\n\nএখন Check অথবা Reset নির্বাচন করুন।", {
       inline_keyboard: [
         [{ text: "🔎 Check", callback_data: "resetdevices:check" }, { text: "♻️ Reset Devices", callback_data: "resetdevices:reset" }],
         [{ text: "❌ Cancel", callback_data: "resetdevices:cancel" }],
@@ -625,7 +625,7 @@ async function handleUpdateInternal(u: any) {
     const keyboard = { inline_keyboard: [[{ text: "↩️ Reply", callback_data: "supportreply:" + ticket.id }, { text: "✅ Close", callback_data: "supportclose:" + ticket.id }]] };
     if (photo && ownerChatId) await tg("sendPhoto", { chat_id: ownerChatId, photo, caption: ticketNotice, parse_mode: "HTML", reply_markup: keyboard });
     else if (ownerChatId) await tg("sendMessage", { chat_id: ownerChatId, text: ticketNotice, parse_mode: "HTML", reply_markup: keyboard });
-    else await notifyOwner(ticketNotice + (photo ? "\\nPhoto file ID: " + esc(photo) : ""));
+    else await notifyOwner(ticketNotice + (photo ? "\nPhoto file ID: " + esc(photo) : ""));
     return send(chatId, "✅ আপনার Support Ticket জমা হয়েছে।\nTicket ID: <code>" + shortTicketId(ticket.id) + "</code>\nAdmin-কে জানানো হয়েছে।", { inline_keyboard: [[{ text: "⬅️ Main Menu", callback_data: "menu:home" }]] });
   }
   if (m.contact) {
@@ -930,14 +930,14 @@ async function handleCallback(cq: any) {
     if (id === "open") {
       try {
         const allowed = await hasResetDevicesPremium(chatId, ownerChatId);
-        if (!allowed) return screen(chatId, cq.message?.message_id, "🔒 <b>Only for Reseller</b>\\n\\nReset Devices শুধু Premium Reseller ব্যবহার করতে পারবেন। Premium access পেতে Admin-এর কাছে request পাঠান।", {
+        if (!allowed) return screen(chatId, cq.message?.message_id, "🔒 <b>Only for Reseller</b>\n\nReset Devices শুধু Premium Reseller ব্যবহার করতে পারবেন। Premium access পেতে Admin-এর কাছে request পাঠান।", {
           inline_keyboard: [[{ text: "👑 Request for Reset Premium Access", callback_data: "resetdevices:request" }], [{ text: "⬅️ Main Menu", callback_data: "menu:home" }]],
         });
         const providers = await getResetDeviceProviders();
         if (!providers.length) return screen(chatId, cq.message?.message_id, "Supplier থেকে কোনো reset provider পাওয়া যায়নি। পরে আবার চেষ্টা করুন।");
         const rows = providers.map((provider) => [{ text: provider.name.slice(0, 60), callback_data: "resetdevices:provider_" + provider.id }]);
         rows.push([{ text: "⬅️ Main Menu", callback_data: "menu:home" }]);
-        return screen(chatId, cq.message?.message_id, "📱 <b>Reset Devices Premium</b>\\n\\nযে hack/provider-এর device reset করতে চান সেটি নির্বাচন করুন:", { inline_keyboard: rows });
+        return screen(chatId, cq.message?.message_id, "📱 <b>Reset Devices Premium</b>\n\nযে hack/provider-এর device reset করতে চান সেটি নির্বাচন করুন:", { inline_keyboard: rows });
       } catch (error) {
         console.error("Telegram reset providers/access failed", error);
         return screen(chatId, cq.message?.message_id, "❌ Reset Devices খোলা যায়নি: " + esc(error instanceof Error ? error.message : "Supplier error"));
@@ -958,7 +958,7 @@ async function handleCallback(cq: any) {
         if (!ownerChatId) throw new Error("Admin Telegram notification is not configured");
         const notice = await tg("sendMessage", {
           chat_id: ownerChatId,
-          text: "📱 <b>Reset Devices Premium Request</b>\\n\\nUser: <b>" + esc(cq.from.username ? "@" + cq.from.username : cq.from.first_name ?? "Telegram user") + "</b>\\nChat ID: <code>" + chatId + "</code>\\nRequest: <code>" + request.id + "</code>\\n\\nApprove duration:",
+          text: "📱 <b>Reset Devices Premium Request</b>\n\nUser: <b>" + esc(cq.from.username ? "@" + cq.from.username : cq.from.first_name ?? "Telegram user") + "</b>\nChat ID: <code>" + chatId + "</code>\nRequest: <code>" + request.id + "</code>\n\nApprove duration:",
           parse_mode: "HTML",
           reply_markup: { inline_keyboard: [
             [{ text: "Approve 1 Day", callback_data: "resetreq:approve_" + request.id + "_24" }, { text: "Approve 7 Days", callback_data: "resetreq:approve_" + request.id + "_168" }],
@@ -967,7 +967,7 @@ async function handleCallback(cq: any) {
           ] },
         });
         if (!notice?.ok) throw new Error("Admin notification could not be sent");
-        return screen(chatId, cq.message?.message_id, "✅ <b>Request Submitted</b>\\n\\nআপনার request Admin-এর কাছে পাঠানো হয়েছে। Approve হলে Telegram-এ জানানো হবে।");
+        return screen(chatId, cq.message?.message_id, "✅ <b>Request Submitted</b>\n\nআপনার request Admin-এর কাছে পাঠানো হয়েছে। Approve হলে Telegram-এ জানানো হবে।");
       } catch (error) {
         console.error("Reset Devices premium request failed", error);
         return screen(chatId, cq.message?.message_id, "❌ Request পাঠানো যায়নি: " + esc(error instanceof Error ? error.message : "Unknown error"));
@@ -983,7 +983,7 @@ async function handleCallback(cq: any) {
         const provider = providers.find((item) => item.id === providerId);
         if (!provider) return screen(chatId, cq.message?.message_id, "Provider পাওয়া যায়নি। আবার নির্বাচন করুন।");
         await setState(chatId, "reset_devices_key", { reset_provider_id: providerId, reset_provider_name: provider.name });
-        return screen(chatId, cq.message?.message_id, "📱 <b>Reset Devices</b>\\n\\nSelected: <b>" + esc(provider.name) + "</b>\\n\\nএখন customer-এর license key পাঠান। বাতিল করতে /cancel লিখুন।");
+        return screen(chatId, cq.message?.message_id, "📱 <b>Reset Devices</b>\n\nSelected: <b>" + esc(provider.name) + "</b>\n\nএখন customer-এর license key পাঠান। বাতিল করতে /cancel লিখুন।");
       } catch (error) {
         console.error("Telegram reset provider selection failed", error);
         return screen(chatId, cq.message?.message_id, "❌ Provider যাচাই করা যায়নি।");
@@ -1006,7 +1006,7 @@ async function handleCallback(cq: any) {
         const status = String(result.status ?? (result.success === true ? "success" : "response"));
         const message = String(result.msg ?? result.message ?? result.error ?? "Supplier response received");
         if (id === "reset") await setState(chatId, "");
-        return screen(chatId, cq.message?.message_id, (status.toLowerCase() === "success" ? "✅" : "ℹ️") + " <b>" + (id === "check" ? "Device Check Result" : "Reset Devices Result") + "</b>\\n\\nProvider: <b>" + esc(current.data?.reset_provider_name ?? providerId) + "</b>\\nStatus: <b>" + esc(status) + "</b>\\n" + esc(message), id === "check" ? {
+        return screen(chatId, cq.message?.message_id, (status.toLowerCase() === "success" ? "✅" : "ℹ️") + " <b>" + (id === "check" ? "Device Check Result" : "Reset Devices Result") + "</b>\n\nProvider: <b>" + esc(current.data?.reset_provider_name ?? providerId) + "</b>\nStatus: <b>" + esc(status) + "</b>\n" + esc(message), id === "check" ? {
           inline_keyboard: [[{ text: "♻️ Reset Devices", callback_data: "resetdevices:reset" }], [{ text: "❌ Cancel", callback_data: "resetdevices:cancel" }]],
         } : { inline_keyboard: [[{ text: "⬅️ Main Menu", callback_data: "menu:home" }]] });
       } catch (error) {
@@ -1017,7 +1017,7 @@ async function handleCallback(cq: any) {
   }
   if (kind === "resetreq") {
     if (!ownerChatId || String(chatId) !== String(ownerChatId) || String(cq.from.id) !== String(ownerChatId)) return screen(chatId, cq.message?.message_id, "এই approval শুধু Bot Admin করতে পারবেন।");
-    const approveMatch = id.match(/^approve_([0-9a-f-]{36})_(\\d+)$/i);
+    const approveMatch = id.match(/^approve_([0-9a-f-]{36})_(\d+)$/i);
     const rejectMatch = id.match(/^reject_([0-9a-f-]{36})$/i);
     const requestId = approveMatch?.[1] ?? rejectMatch?.[1];
     if (!requestId) return screen(chatId, cq.message?.message_id, "Invalid request.");
@@ -1035,7 +1035,7 @@ async function handleCallback(cq: any) {
         status: "approved", reviewed_at: new Date().toISOString(), expires_at: expiresAt,
       }).eq("id", requestId);
       if (updateError) return screen(chatId, cq.message?.message_id, "Request update failed: " + esc(updateError.message));
-      await tg("sendMessage", { chat_id: request.telegram_chat_id, text: "✅ <b>Reset Devices Premium Access Approved</b>\\n\\nDuration: <b>" + hours + " hours</b>\\nExpires: <b>" + new Date(expiresAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }) + "</b>", parse_mode: "HTML" });
+      await tg("sendMessage", { chat_id: request.telegram_chat_id, text: "✅ <b>Reset Devices Premium Access Approved</b>\n\nDuration: <b>" + hours + " hours</b>\nExpires: <b>" + new Date(expiresAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }) + "</b>", parse_mode: "HTML" });
       return screen(chatId, cq.message?.message_id, "✅ Premium access approved for <code>" + request.telegram_chat_id + "</code> (" + hours + " hours).", { inline_keyboard: [] });
     }
     await db.from("reset_device_requests").update({ status: "rejected", reviewed_at: new Date().toISOString() }).eq("id", requestId);
@@ -1067,7 +1067,7 @@ async function handleCallback(cq: any) {
     if (!ownerChatId || String(chatId) !== String(ownerChatId)) return screen(chatId, cq.message?.message_id, "এই অপশনটি শুধু Bot Admin ব্যবহার করতে পারবেন।");
     if (id === "create") {
       await setState(chatId, "admin_coupon_code");
-      return screen(chatId, cq.message?.message_id, "🏷️ <b>Create Discount Coupon</b>\\n\\nকুপন code লিখুন (৩–৪০ অক্ষর)। /cancel দিয়ে বাতিল করতে পারবেন।");
+      return screen(chatId, cq.message?.message_id, "🏷️ <b>Create Discount Coupon</b>\n\nকুপন code লিখুন (৩–৪০ অক্ষর)। /cancel দিয়ে বাতিল করতে পারবেন।");
     }
     if (id === "type_percent" || id === "type_fixed") {
       const stNow=await getState(chatId);
@@ -1350,7 +1350,7 @@ async function handleCallback(cq: any) {
             [{ text: "🏠 Main Menu", callback_data: "menu:home" }],
           ],
         };
-        const orderMessage = await send(chatId, `✅ <b>অর্ডার সফল!</b>\n━━━━━━━━━━━━━━━━━━\n📦 ${esc(result.product_name || pkg.name)}\n\n🔑 <b>আপনার Key</b>\n<code>${esc(keys.join("\\n"))}</code>\n\n🧾 Order #${String(result.order_id).slice(0, 8)}\n\nএই Key মেসেজটি আলাদা করে রাখা হয়েছে—পরেরবার /start দিলেও এটি মুছে যাবে না।`, successKeyboard, false);
+        const orderMessage = await send(chatId, `✅ <b>অর্ডার সফল!</b>\n━━━━━━━━━━━━━━━━━━\n📦 ${esc(result.product_name || pkg.name)}\n\n🔑 <b>আপনার Key</b>\n<code>${esc(keys.join("\n"))}</code>\n\n🧾 Order #${String(result.order_id).slice(0, 8)}\n\nএই Key মেসেজটি আলাদা করে রাখা হয়েছে—পরেরবার /start দিলেও এটি মুছে যাবে না।`, successKeyboard, false);
         const orderMessageId = orderMessage?.result?.message_id;
         if (typeof orderMessageId === "number") await preserveOrderMessage(chatId, orderMessageId);
         return orderMessage;
