@@ -17,6 +17,7 @@ function ResetKeyPage() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<unknown>(null);
   const [providers, setProviders] = useState<unknown>(null);
+  const [providerOptions, setProviderOptions] = useState<{ id: number; name: string }[]>([]);
   const [status, setStatus] = useState<unknown>(null);
 
   const run = async (action: "reset_providers" | "reset_status" | "reset_key" | "check_key") => {
@@ -33,7 +34,15 @@ function ResetKeyPage() {
         ...(key.trim() ? { key: key.trim() } : {}),
       } });
       setResult(response);
-      if (action === "reset_providers") setProviders(response);
+      if (action === "reset_providers") {
+        setProviders(response);
+        const payload = response as { providers?: unknown[]; data?: unknown[]; result?: unknown[] };
+        const list = Array.isArray(payload.providers) ? payload.providers : Array.isArray(payload.data) ? payload.data : Array.isArray(payload.result) ? payload.result : [];
+        setProviderOptions(list.map((item) => {
+          const row = item as Record<string, unknown>;
+          return { id: Number(row.provider_id ?? row.id ?? row.product_id), name: String(row.name ?? row.hack ?? row.product_name ?? "Provider") };
+        }).filter((item) => Number.isInteger(item.id) && item.id > 0));
+      }
       if (action === "reset_status") setStatus(response);
       if ((response as { status?: string })?.status === "success") toast.success((response as { msg?: string }).msg || "Request completed");
       else if ((response as { status?: string })?.status === "error") toast.error((response as { msg?: string }).msg || "Supplier rejected the request");
@@ -50,6 +59,10 @@ function ResetKeyPage() {
       <PageHeader title="Reset Key" description="Restricted supplier key tools. Access is managed by the main admin." />
       <div className="panel space-y-3 p-4">
         <div className="flex items-center gap-2 font-semibold"><LockKeyhole className="h-5 w-5 text-primary" /> Provider & customer key</div>
+        {providerOptions.length > 0 && <select className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm" value={providerId} onChange={(e) => setProviderId(e.target.value)}>
+          <option value="">Select supplier hack</option>
+          {providerOptions.map((provider) => <option key={provider.id} value={String(provider.id)}>{provider.name} — ID {provider.id}</option>)}
+        </select>}
         <Input inputMode="numeric" placeholder="Provider ID (Hack ID)" value={providerId} onChange={(e) => setProviderId(e.target.value.replace(/\D/g, ""))} />
         <Input placeholder="Customer key" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" />
         <div className="grid grid-cols-2 gap-2">
