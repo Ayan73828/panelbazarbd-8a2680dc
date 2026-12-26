@@ -336,7 +336,7 @@ export const adminSendManualDepositDecisionEmail = createServerFn({ method: "POS
       .maybeSingle();
     if (profileError) throw new Error(profileError.message);
     const to = String(profile?.email ?? "").trim().toLowerCase();
-    if (!to || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(to)) {
+    if (!to || !to.includes("@")) {
       return { ok: true, sent: false, reason: "NO_EMAIL" };
     }
 
