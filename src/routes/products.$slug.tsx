@@ -132,7 +132,11 @@ function ProductDetail() {
   const { settings } = useSettings();
   const { profile } = useAuth();
   const cur = settings.currency_symbol;
-  const images = p ? [p.image_url, ...(p.images ?? [])].filter((x): x is string => !!x) : [];\n  const demoUrl = String(p?.demo_url ?? "").trim();\n  const isTelegramLink = (() => { try { const host = new URL(demoUrl).hostname.toLowerCase(); return host === "t.me" || host.endsWith(".t.me"); } catch { return true; } })();\n  const directVideo = !isTelegramLink && /\\.(mp4|webm|ogg)(\\?.*)?$/i.test(demoUrl);\n  const proxiedVideoUrl = directVideo ? `/api/media/video?url=${encodeURIComponent(demoUrl)}` : "";
+  const images = p ? [p.image_url, ...(p.images ?? [])].filter((x): x is string => !!x) : [];
+  const demoUrl = String(p?.demo_url ?? "").trim();
+  const isTelegramLink = (() => { try { const host = new URL(demoUrl).hostname.toLowerCase(); return host === "t.me" || host.endsWith(".t.me"); } catch { return true; } })();
+  const directVideo = !isTelegramLink && /\.(mp4|webm|ogg)(\?.*)?$/i.test(demoUrl);
+  const proxiedVideoUrl = directVideo ? `/api/media/video?url=${encodeURIComponent(demoUrl)}` : "";
   const [active, setActive] = useState(0);
   const [mainImageFailed, setMainImageFailed] = useState(false);
   const [mainVideoFailed, setMainVideoFailed] = useState(false);
