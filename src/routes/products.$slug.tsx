@@ -260,10 +260,10 @@ function ProductDetail() {
           </div>
         </div>
         {p.demo_url && (
-          <section className="panel mt-6 p-4 sm:mt-8 sm:p-6">
+          <section id="product-video" className="panel mt-6 p-4 sm:mt-8 sm:p-6">
             <h2 className="mb-3 text-lg font-semibold">Product Video</h2>
             {/\.(mp4|webm|ogg)(\?|$)/i.test(p.demo_url) ? (
-              <video src={p.demo_url} controls playsInline className="w-full max-h-[520px] rounded-xl bg-black" />
+              <video src={p.demo_url} controls playsInline preload="metadata" className="w-full max-h-[520px] rounded-xl bg-black" />
             ) : productVideoEmbed(p.demo_url) ? (
               <div className="aspect-video overflow-hidden rounded-xl bg-black">
                 <iframe src={productVideoEmbed(p.demo_url)!} title={p.name + " product video"} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen className="h-full w-full" />
