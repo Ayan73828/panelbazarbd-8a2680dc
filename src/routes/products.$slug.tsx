@@ -17,6 +17,7 @@ import { effectivePrice, money } from "@/lib/site";
 import { playMoneyDeduct } from "@/lib/sounds";
 import { addCartItem } from "@/lib/cart";
 import { telegramNotifyEvent } from "@/lib/telegram-notifications.functions";
+import { productImageSrc, productVideoSrc } from "@/lib/product-media";
 
 const productQuery = (slug: string) =>
   queryOptions({
@@ -120,7 +121,7 @@ function ProductDetail() {
   const { settings } = useSettings();
   const { profile } = useAuth();
   const cur = settings.currency_symbol;
-  const images = p ? [p.image_url, ...(p.images ?? [])].filter((x): x is string => !!x) : [];
+  const images = p ? [p.image_url, ...(p.images ?? [])].filter((x): x is string => !!x).map(productImageSrc) : [];
   const [active, setActive] = useState(0);
   const [mainImageFailed, setMainImageFailed] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
