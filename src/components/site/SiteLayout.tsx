@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Home,
   Bell,
   BadgeCheck,
   ShieldCheck,
@@ -44,7 +43,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const bottomNav = [
-  { to: "/", label: "Home", icon: Home },
   { to: "/products", label: "Products", icon: Package },
   { to: "/dashboard/orders", label: "Orders", icon: ReceiptText },
   { to: "/dashboard/wallet", label: "Wallet", icon: Wallet },
@@ -65,7 +63,6 @@ export function SiteLayout({ children }: { children: ReactNode }) {
     return () => { active = false; };
   }, [user?.id, checkResetKeyAccess]);
   const visibleBottomNav = user ? (canUseResetKey ? [...bottomNav, { to: "/reset-key", label: "Reset Key", icon: LockKeyhole }] : bottomNav) : [
-    { to: "/", label: "Home", icon: Home },
     { to: "/products", label: "Products", icon: Package },
     { to: "/reseller", label: "Reseller", icon: Store },
   ] as const;
@@ -234,13 +231,6 @@ export function SiteLayout({ children }: { children: ReactNode }) {
             </Link>
             <Link to="/reseller" className="block text-muted-foreground hover:text-foreground">
               Reseller Program
-            </Link>
-            <Link
-              to="/products"
-              search={{ category: undefined, q: undefined, sort: undefined }}
-              className="block text-muted-foreground hover:text-foreground"
-            >
-              Categories
             </Link>
           </div>
           <div className="space-y-2 text-sm">
