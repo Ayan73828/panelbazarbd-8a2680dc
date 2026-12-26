@@ -34,12 +34,8 @@ function extractProviders(response: unknown): Provider[] {
     const name = String(row.name ?? row.hack ?? row.product_name ?? knownProviders[id] ?? "").trim();
     return { id, name };
   }).filter((item) => Number.isInteger(item.id) && item.id > 0 && item.name);
-  const merged = new Map<number, Provider>(parsed.map((item) => [item.id, item]));
-  for (const [id, name] of Object.entries(knownProviders)) {
-    const numericId = Number(id);
-    if (!merged.has(numericId)) merged.set(numericId, { id: numericId, name });
-  }
-  return [...merged.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const unique = new Map<number, Provider>(parsed.map((item) => [item.id, item]));
+  return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export const Route = createFileRoute("/_authenticated/reset-key")({ component: ResetKeyPage });
@@ -62,7 +58,8 @@ function ResetKeyPage() {
       if (options.length) setProviderId((current) => current || String(options[0].id));
       else toast.error("No reset providers were returned by supplier");
     } catch (error) {
-      setProviderOptions(Object.entries(knownProviders).map(([id, name]) => ({ id: Number(id), name })));
+      setProviderOptions([]);
+      setProviderId("");
       toast.error(error instanceof Error ? error.message : "Could not load provider list");
     } finally {
       setLoadingProviders(false);
