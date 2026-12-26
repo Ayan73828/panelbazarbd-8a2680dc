@@ -311,3 +311,68 @@ export const supplierResetKeyAction = createServerFn({ method: "POST" })
     if (!response.ok || !result) throw new Error("Supplier API request failed");
     return result;
   });
+
+
+export const adminSendManualDepositDecisionEmail = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ paymentId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: payment, error: paymentError } = await supabaseAdmin
+      .from("payments")
+      .select("id,user_id,amount,method,trx_id,status")
+      .eq("id", data.paymentId)
+      .in("method", ["bkash", "nagad"])
+      .maybeSingle();
+    if (paymentError) throw new Error(paymentError.message);
+    if (!payment || !["completed", "rejected"].includes(String(payment.status))) {
+      throw new Error("Deposit decision is not finalized");
+    }
+
+    const { data: profile, error: profileError } = await supabaseAdmin
+      .from("profiles")
+      .select("name,email")
+      .eq("id", payment.user_id)
+      .maybeSingle();
+    if (profileError) throw new Error(profileError.message);
+    const to = String(profile?.email ?? "").trim().toLowerCase();
+    if (!to || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(to)) {
+      return { ok: true, sent: false, reason: "NO_EMAIL" };
+    }
+
+    const apiKey = process.env["RESEND_API_KEY"] || process.env["RESEND_API_TOKEN"];
+    if (!apiKey) throw new Error("RESEND_API_KEY is not configured on the website server");
+    const approved = payment.status === "completed";
+    const amount = Number(payment.amount).toLocaleString("en-BD", { maximumFractionDigits: 2 });
+    const method = payment.method === "bkash" ? "bKash" : "Nagad";
+    const name = String(profile?.name || "Customer");
+    const escapeHtml = (value: string) => value
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    const subject = approved ? "Deposit Confirmed — PANEL BAZAR BD" : "Deposit Rejected — PANEL BAZAR BD";
+    const text = approved
+      ? `Hello ${name}, your manual deposit of ৳${amount} via ${method} has been approved and your wallet balance has been credited. Transaction ID: ${payment.trx_id}. Thank you, PANEL BAZAR BD.`
+      : `Hello ${name}, your manual deposit of ৳${amount} via ${method} was rejected. Transaction ID: ${payment.trx_id}. If you believe this is a mistake, please contact support. PANEL BAZAR BD.`;
+    const statusColor = approved ? "#047857" : "#b91c1c";
+    const statusLabel = approved ? "Deposit Confirmed" : "Deposit Rejected";
+    const html = `<!doctype html><html lang="en"><body style="margin:0;background:#f3f4f6;padding:28px 12px;font-family:Arial,sans-serif;color:#111827"><main style="max-width:560px;margin:0 auto;background:#fff;border-radius:16px;padding:28px 24px"><div style="font-size:13px;font-weight:700;letter-spacing:1.5px;color:#059669">PANEL BAZAR BD</div><h1 style="font-size:24px;margin:22px 0 12px;color:${statusColor}">${statusLabel}</h1><p>Hello ${escapeHtml(name)},</p><p>${approved ? "Your manual deposit has been approved successfully. The amount has been added to your wallet balance." : "Your manual deposit could not be approved and has been rejected. If you believe this is a mistake, please contact support."}</p><div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:12px;padding:16px;margin:20px 0"><p style="margin:0 0 8px">Amount: <strong>৳${amount}</strong></p><p style="margin:0 0 8px">Method: <strong>${method}</strong></p><p style="margin:0">Transaction ID: <strong>${escapeHtml(String(payment.trx_id))}</strong></p></div><p>Thank you for using PANEL BAZAR BD.</p><p style="margin-top:26px;color:#6b7280;font-size:13px">PANEL BAZAR BD Team</p></main></body></html>`;
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": `manual-deposit-decision:${payment.id}:${payment.status}`,
+      },
+      body: JSON.stringify({
+        from: "PANEL BAZAR BD <verification@panelbazarbd.shop>",
+        to: [to],
+        subject,
+        text,
+        html,
+      }),
+    });
+    const result = await response.json().catch(() => ({})) as { id?: string; message?: string; name?: string };
+    if (!response.ok) throw new Error(result.message || result.name || "Deposit notification email could not be sent");
+    return { ok: true, sent: true, id: result.id ?? null };
+  });
