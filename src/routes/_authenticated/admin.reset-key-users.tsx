@@ -22,7 +22,7 @@ function ResetKeyUsersPage() {
 
   const refresh = async () => {
     try { setUsers(await listUsers() as AllowedUser[]); }
-    catch (error) { toast.error(error instanceof Error ? error.message : "Could not load Reset Key users"); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Could not load Reset Devices users"); }
   };
   useEffect(() => { void refresh(); }, []);
 
@@ -33,7 +33,7 @@ function ResetKeyUsersPage() {
     try {
       await addUser({ data: { email: value } });
       setEmail("");
-      toast.success("Reset Key access granted");
+      toast.success("Reset Devices access granted");
       await refresh();
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not add Gmail"); }
     finally { setBusy(false); }
@@ -43,7 +43,7 @@ function ResetKeyUsersPage() {
     setBusy(true);
     try {
       await removeUser({ data: { email: value } });
-      toast.success("Reset Key access removed");
+      toast.success("Reset Devices access removed");
       await refresh();
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not remove Gmail"); }
     finally { setBusy(false); }
@@ -51,7 +51,7 @@ function ResetKeyUsersPage() {
 
   return (
     <div className="space-y-4">
-      <AdminHeader title="Reset Key Users" description="Only Gmail addresses added here can use Reset Key. The main admin always has access." />
+      <AdminHeader title="Reset Devices Users" description="Only Gmail addresses added here can use Reset Devices. The main admin always has access." />
       <section className="panel space-y-3 p-4">
         <div className="flex items-center gap-2 font-semibold"><UserPlus className="h-5 w-5 text-primary" /> Add Gmail access</div>
         <Input type="email" inputMode="email" autoComplete="off" placeholder="user@gmail.com" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -60,14 +60,14 @@ function ResetKeyUsersPage() {
       </section>
       <section className="space-y-2">
         <h2 className="font-semibold">Authorized Gmail accounts ({users.length})</h2>
-        {users.length === 0 ? <div className="panel p-4 text-sm text-muted-foreground">No additional Reset Key users have been added.</div> : users.map((u) => (
+        {users.length === 0 ? <div className="panel p-4 text-sm text-muted-foreground">No additional Reset Devices users have been added.</div> : users.map((u) => (
           <div key={u.email} className="panel flex items-center justify-between gap-3 p-3">
             <div className="min-w-0"><p className="truncate text-sm font-medium">{u.email}</p><p className="text-xs text-muted-foreground">Added {new Date(u.created_at).toLocaleDateString()}</p></div>
             <Button size="icon" variant="ghost" disabled={busy} aria-label={"Remove " + u.email} onClick={() => void remove(u.email)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
           </div>
         ))}
       </section>
-      <div className="flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="h-4 w-4" /> Access is verified on the server for every Reset Key request.</div>
+      <div className="flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="h-4 w-4" /> Access is verified on the server for every Reset Devices request.</div>
     </div>
   );
 }
