@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { ImageIcon, Star, ShoppingCart } from "lucide-react";
+import { ImageIcon, Star, ShoppingCart, Play } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { money } from "@/lib/site";
@@ -109,6 +109,11 @@ export function ProductCard({
           <p className="line-clamp-2 text-xs text-muted-foreground">{product.short_description}</p>
         )}
 
+        {(directVideo || videoEmbedUrl) && (
+          <Link to="/products/$slug" params={{ slug: product.slug }} hash="product-video" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary">
+            <Play className="h-4 w-4" /> Watch Video
+          </Link>
+        )}
         <div className="mt-2 flex gap-2 border-t border-border/60 pt-3 [&_button]:min-h-10">
           {maintenance ? <Button size="sm" className="flex-1 rounded-full" disabled>Maintenance</Button> : Number(product.price) <= 0 ? <Button size="sm" className="flex-1 rounded-full" disabled>Price not set</Button> : <Button asChild size="sm" className="flex-1 rounded-full">
             <Link to="/products/$slug" params={{ slug: product.slug }} search={{ buy: "1" }}>
