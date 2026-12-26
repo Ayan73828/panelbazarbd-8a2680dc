@@ -42,6 +42,7 @@ import { Route as AuthenticatedDashboardSupportRouteImport } from './routes/_aut
 import { Route as AuthenticatedDashboardWalletRouteImport } from './routes/_authenticated/dashboard.wallet'
 import { Route as AuthenticatedDashboardResellerRouteImport } from './routes/_authenticated/dashboard.reseller'
 import { Route as ApiManualDepositNotifyRouteImport } from './routes/api/manual-deposit-notify'
+import { Route as ApiInternalSupplierSyncRouteImport } from './routes/api/internal/supplier-sync'
 import { Route as ApiPublicTelegramWebhookRouteImport } from './routes/api/public/telegram/webhook'
 import { Route as ApiPublicUddoktapayWebhookRouteImport } from './routes/api/public/uddoktapay/webhook'
 
@@ -222,6 +223,12 @@ const ApiManualDepositNotifyRoute =
     path: '/api/manual-deposit-notify',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiInternalSupplierSyncRoute =
+  ApiInternalSupplierSyncRouteImport.update({
+    id: '/api/internal/supplier-sync',
+    path: '/api/internal/supplier-sync',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicTelegramWebhookRoute =
   ApiPublicTelegramWebhookRouteImport.update({
     id: '/api/public/telegram/webhook',
@@ -248,7 +255,6 @@ export interface FileRoutesByFullPath {
   '/admin/announcements': typeof AuthenticatedAdminAnnouncementsRoute
   '/admin/categories': typeof AuthenticatedAdminCategoriesRoute
   '/admin/reset-key-users': typeof AuthenticatedAdminResetKeyUsersRoute
-  '/admin/reset-key-users': typeof AuthenticatedAdminResetKeyUsersRoute
   '/admin/homepage': typeof AuthenticatedAdminHomepageRoute
   '/admin/keys': typeof AuthenticatedAdminKeysRoute
   '/admin/orders': typeof AuthenticatedAdminOrdersRoute
@@ -268,6 +274,7 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AuthenticatedAdminIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/api/manual-deposit-notify': typeof ApiManualDepositNotifyRoute
+  '/api/internal/supplier-sync': typeof ApiInternalSupplierSyncRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
   '/api/public/uddoktapay/webhook': typeof ApiPublicUddoktapayWebhookRoute
 }
@@ -355,7 +362,6 @@ export interface FileRouteTypes {
     | '/admin/announcements'
     | '/admin/categories'
     | '/admin/reset-key-users'
-    | '/admin/reset-key-users'
     | '/admin/homepage'
     | '/admin/keys'
     | '/admin/orders'
@@ -373,6 +379,7 @@ export interface FileRouteTypes {
     | '/dashboard/wallet'
     | '/admin/'
     | '/dashboard/'
+    | '/api/internal/supplier-sync'
     | '/api/public/telegram/webhook'
     | '/api/public/uddoktapay/webhook'
   fileRoutesByTo: FileRoutesByTo
@@ -451,6 +458,7 @@ export interface RootRouteChildren {
   ProductsSlugRoute: typeof ProductsSlugRoute
   ProductsIndexRoute: typeof ProductsIndexRoute
   ApiManualDepositNotifyRoute: typeof ApiManualDepositNotifyRoute
+  ApiInternalSupplierSyncRoute: typeof ApiInternalSupplierSyncRoute
   ApiPublicTelegramWebhookRoute: typeof ApiPublicTelegramWebhookRoute
   ApiPublicUddoktapayWebhookRoute: typeof ApiPublicUddoktapayWebhookRoute
 }
@@ -681,6 +689,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiManualDepositNotifyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/internal/supplier-sync': {
+      id: '/api/internal/supplier-sync'
+      path: '/api/internal/supplier-sync'
+      fullPath: '/api/internal/supplier-sync'
+      preLoaderRoute: typeof ApiInternalSupplierSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/telegram/webhook': {
       id: '/api/public/telegram/webhook'
       path: '/api/public/telegram/webhook'
@@ -786,6 +801,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProductsSlugRoute: ProductsSlugRoute,
   ProductsIndexRoute: ProductsIndexRoute,
   ApiManualDepositNotifyRoute: ApiManualDepositNotifyRoute,
+  ApiInternalSupplierSyncRoute: ApiInternalSupplierSyncRoute,
   ApiPublicTelegramWebhookRoute: ApiPublicTelegramWebhookRoute,
   ApiPublicUddoktapayWebhookRoute: ApiPublicUddoktapayWebhookRoute,
 }
