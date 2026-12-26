@@ -25,7 +25,6 @@ export type ProductRow = {
 
 export function ProductCard({
   product,
-  categoryName,
   currency,
 }: {
   product: ProductRow;
