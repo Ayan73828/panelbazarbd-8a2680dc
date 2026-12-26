@@ -244,7 +244,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         // Prefer supplier video over photo. Explicitly clear stale media from previous syncs.
         productPatch.demo_url = video || null;
         productPatch.image_url = video ? null : image || null;
-        productPatch.images = video || !image ? [] : imageUrls;
+        productPatch.images = [];
         if (setup) productPatch.setup_tutorial_url = setup;
         if (updateLink) productPatch.tutorial_url = updateLink;
         if (str(supplierProduct.description)) productPatch.full_description = str(supplierProduct.description);
