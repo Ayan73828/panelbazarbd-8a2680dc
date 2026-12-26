@@ -909,25 +909,28 @@ const TELEGRAM_CATEGORY_ORDER = [
   { id: "others", name: "OTHERS", emoji: "📦" },
 ] as const;
 
-function telegramProductCategory(product: any): string {
+function telegramProductCategories(product: any): string[] {
   const name = normalizeTelegramCatalogName(product?.name);
-  // Explicit FF ALL / ALL DEVICE labels always belong to FOR ALL DEVICE,
-  // even if the product name also contains ROOT, NONROOT, or IOS.
-  if (name.includes("FFALL") || name.includes("ALLDEVICE") || name.includes("FORALLDEVICE")) return "all_devices";
-  if (name.includes("IOS") || name.includes("IPHONE") || name.includes("IPAD")) return "ios";
-  if (name.includes("PC") || name.includes("WINDOWS")) return "pc";
+  // PARO TEAM FF ALL is Android-only but supports both rooted and non-rooted devices.
+  // Show it in both Android categories instead of the general FOR ALL DEVICE group.
+  if (name.includes("PAROTEAM") && name.includes("FFALL")) return ["android_root", "android_nonroot"];
+  // Other explicit FF ALL / ALL DEVICE labels belong to FOR ALL DEVICE.
+  if (name.includes("FFALL") || name.includes("ALLDEVICE") || name.includes("FORALLDEVICE")) return ["all_devices"];
+  if (name.includes("IOS") || name.includes("IPHONE") || name.includes("IPAD")) return ["ios"];
+  if (name.includes("PC") || name.includes("WINDOWS")) return ["pc"];
   // Check NONROOT before ROOT because the normalized NONROOT name also contains ROOT.
-  if (name.includes("NONROOT") || name.includes("NONROOTANDROID")) return "android_nonroot";
-  if (name.includes("ROOT")) return "android_root";
-  return "others";
+  if (name.includes("NONROOT") || name.includes("NONROOTANDROID")) return ["android_nonroot"];
+  if (name.includes("ROOT")) return ["android_root"];
+  return ["others"];
 }
 
 async function showProducts(chatId: number, messageId?: number) {
   const { products } = await getTelegramCatalog();
   const counts = new Map<string, number>();
   for (const product of products) {
-    const categoryId = telegramProductCategory(product);
-    counts.set(categoryId, (counts.get(categoryId) ?? 0) + 1);
+    for (const categoryId of telegramProductCategories(product)) {
+      counts.set(categoryId, (counts.get(categoryId) ?? 0) + 1);
+    }
   }
 
   const rows = TELEGRAM_CATEGORY_ORDER
@@ -950,7 +953,7 @@ async function showCategoryProducts(chatId: number, categoryId: string, messageI
   if (!category) return showProducts(chatId, messageId);
 
   const selectedProducts = products
-    .filter((product: any) => telegramProductCategory(product) === categoryId)
+    .filter((product: any) => telegramProductCategories(product).includes(categoryId))
     .sort((a: any, b: any) => String(a.name ?? "").localeCompare(String(b.name ?? ""), undefined, { sensitivity: "base" }));
 
   if (!selectedProducts.length) {
