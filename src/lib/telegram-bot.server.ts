@@ -911,9 +911,11 @@ const TELEGRAM_CATEGORY_ORDER = [
 
 function telegramProductCategory(product: any): string {
   const name = normalizeTelegramCatalogName(product?.name);
+  // Explicit FF ALL / ALL DEVICE labels always belong to FOR ALL DEVICE,
+  // even if the product name also contains ROOT, NONROOT, or IOS.
+  if (name.includes("FFALL") || name.includes("ALLDEVICE") || name.includes("FORALLDEVICE")) return "all_devices";
   if (name.includes("IOS") || name.includes("IPHONE") || name.includes("IPAD")) return "ios";
   if (name.includes("PC") || name.includes("WINDOWS")) return "pc";
-  if (name.includes("ALLDEVICE") || name.includes("FORALLDEVICE")) return "all_devices";
   // Check NONROOT before ROOT because the normalized NONROOT name also contains ROOT.
   if (name.includes("NONROOT") || name.includes("NONROOTANDROID")) return "android_nonroot";
   if (name.includes("ROOT")) return "android_root";
