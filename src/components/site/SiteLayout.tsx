@@ -62,7 +62,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
     }
     return () => { active = false; };
   }, [user?.id, checkResetKeyAccess]);
-  const visibleBottomNav = user ? (canUseResetKey ? [...bottomNav, { to: "/reset-key", label: "Reset Devices", icon: LockKeyhole }] : bottomNav) : [
+  const visibleBottomNav = user ? [...bottomNav, { to: "/reset-key", label: "Reset Devices", icon: LockKeyhole }] : [
     { to: "/products", label: "Products", icon: Package },
     { to: "/reseller", label: "Reseller", icon: Store },
   ] as const;
