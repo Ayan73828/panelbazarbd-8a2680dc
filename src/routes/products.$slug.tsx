@@ -339,6 +339,7 @@ function BuyDialog({ open, onOpenChange, product, tutorialUrl, packages, package
   const total = Math.max(0, baseTotal - couponDiscount);
   const balance = Number(profile?.balance ?? 0);
   const insufficient = balance < total;
+  const discountEligible = campaignPercent > 0 && rawUnit > 0 && effectiveUnit < rawUnit;
 
   async function pasteCoupon() {
     try {
