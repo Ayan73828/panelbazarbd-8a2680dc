@@ -327,8 +327,8 @@ export const supplierResetKeyAction = createServerFn({ method: "POST" })
       throw new Error("Select a provider and enter the customer key");
     }
     if (data.action === "reset_key" && !isMainOwner) {
-      const allowedToday = await reserveResetDeviceDailyUse(data.key!);
-      if (!allowedToday) throw new Error("এই Key আজ সর্বোচ্চ ২ বার Reset হয়েছে। বাংলাদেশ সময় রাত ১২টার পর আবার Reset করা যাবে।");
+      const allowedToday = await reserveResetDeviceDailyUse(context.userId);
+      if (!allowedToday) throw new Error("আপনার দৈনিক Reset Devices limit শেষ। সব Product ও Key মিলিয়ে দিনে সর্বোচ্চ ২ বার Reset করা যাবে। বাংলাদেশ সময় রাত ১২টায় limit আবার শুরু হবে।");
     }
     const apiKey = process.env["RESELLER_API_KEY"];
     if (!apiKey) throw new Error("RESELLER_API_KEY is not configured on the website server");
