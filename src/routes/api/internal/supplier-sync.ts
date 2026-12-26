@@ -190,9 +190,9 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
       const matchedProductIds = new Set<string>();
       const matchedPackageIds = new Set<string>();
       const productIdsWithVariants = new Set<string>();
-      for (const [pid, supplierProduct] of merged) {
+      const syncOneProduct = async ([pid, supplierProduct]: [string, Row]) => {
         const name = str(supplierProduct.name ?? supplierProduct.product_name ?? supplierProduct.productName ?? supplierProduct.title);
-        if (!name) continue;
+        if (!name) return;
         processedProducts++;
         const variants = variantsOf(supplierProduct);
         const state = stateOf(supplierProduct);
@@ -261,7 +261,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           addedProducts++;
         }
         const productId = productMatch?.id ?? (await db(url, serviceKey, "products?provider_product_id=eq." + encodeURIComponent(pid) + "&select=id&limit=1"))?.[0]?.id;
-        if (!productId) continue;
+        if (!productId) return;
         matchedProductIds.add(String(productId));
         if (variants.length) productIdsWithVariants.add(String(productId));
         if (!variants.length && state !== "unknown") {
@@ -299,6 +299,12 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
             addedPackages++;
           }
         }));
+      };
+      // Process supplier products in small concurrent batches instead of 63 sequential network workflows.
+      const productEntries = [...merged.entries()];
+      const PRODUCT_SYNC_CONCURRENCY = 8;
+      for (let i = 0; i < productEntries.length; i += PRODUCT_SYNC_CONCURRENCY) {
+        await Promise.all(productEntries.slice(i, i + PRODUCT_SYNC_CONCURRENCY).map(syncOneProduct));
       }
       const authoritativeCatalogue = merged.size === 63 && livePids.size === 63 && processedProducts === 63;
       if (authoritativeCatalogue) {
