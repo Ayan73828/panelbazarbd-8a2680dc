@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { ImageIcon, Star, ShoppingCart } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,8 @@ export function ProductCard({
   currency: string;
 }) {
   const { settings } = useSettings();
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
   const campaignActive = settings.global_discount_enabled === "true"
     && Number(settings.global_discount_percent) > 0
     && Number(settings.global_discount_percent) <= 90
@@ -58,12 +61,12 @@ export function ProductCard({
     <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/80 shadow-sm shadow-black/[0.03] transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/[0.08]">
       <Link to="/products/$slug" params={{ slug: product.slug }} className="block">
         <div className="relative aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-muted/70 via-surface-2 to-primary/10">
-          {(directVideo || (hasSupplierVideo && !videoEmbedUrl)) ? (
-            <video src={supplierVideoUrl} autoPlay muted loop playsInline preload="metadata" aria-label={product.name} className="h-full w-full object-cover" />
-          ) : videoEmbedUrl ? (
-            <iframe src={videoEmbedUrl} title={product.name} loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" className="pointer-events-none h-full w-full border-0" />
-          ) : product.image_url ? (
-            <img src={product.image_url} alt={product.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.07]" />
+          {(!videoFailed && (directVideo || (hasSupplierVideo && !videoEmbedUrl))) ? (
+            <video src={supplierVideoUrl} autoPlay muted loop playsInline preload="metadata" onError={() => setVideoFailed(true)} aria-label={product.name} className="h-full w-full object-cover" />
+           ) : (!videoFailed && videoEmbedUrl) ? (
+            <iframe src={videoEmbedUrl} title={product.name} loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" onError={() => setVideoFailed(true)} className="pointer-events-none h-full w-full border-0" />
+           ) : product.image_url && !imageFailed ? (
+            <img src={product.image_url} alt={product.name} loading="lazy" onError={() => setImageFailed(true)} className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.07]" />
           ) : (
             <div className="flex h-full items-center justify-center text-muted-foreground">
               <ImageIcon className="h-8 w-8" />
