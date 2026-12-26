@@ -150,10 +150,10 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         const productMatch = existingProducts.filter((p) => normalizeName(p.name) === normalizeName(name))
           .sort((a, b) => Number(!!b.is_active) - Number(!!a.is_active) || Number(!!b.provider_auto_api) - Number(!!a.provider_auto_api))[0]
           ?? existingProducts.find((p) => p.provider_auto_api === true && str(p.provider_product_id) === pid);
-        const image = str(supplierProduct.image ?? supplierProduct.image_url);
-        const video = str(supplierProduct.video_link ?? supplierProduct.links?.video_link ?? supplierProduct.video_file);
-        const setup = str(supplierProduct.setup_video_link ?? supplierProduct.links?.setup_video_link);
-        const updateLink = str(supplierProduct.link ?? supplierProduct.links?.link);
+        const image = str(supplierProduct.image ?? supplierProduct.image_url ?? supplierProduct.image_link ?? supplierProduct.thumbnail);
+        const video = str(supplierProduct.video_link ?? supplierProduct.video_url ?? supplierProduct.demo_url ?? supplierProduct.links?.video_link ?? supplierProduct.links?.video ?? supplierProduct.links?.demo ?? supplierProduct.video_file);
+        const setup = str(supplierProduct.setup_video_link ?? supplierProduct.tutorial_url ?? supplierProduct.setup_link ?? supplierProduct.links?.setup_video_link ?? supplierProduct.links?.tutorial);
+        const updateLink = str(supplierProduct.link ?? supplierProduct.website ?? supplierProduct.download_url ?? supplierProduct.links?.link ?? supplierProduct.links?.download);
         const productPatch: Row = {
           name, provider_product_id: pid, provider_name: "adminpanels.to", provider_auto_api: true,
           provider_status: state, is_active: true,
