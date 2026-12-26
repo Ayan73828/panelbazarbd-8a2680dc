@@ -164,7 +164,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
       const existingProducts = products as Row[];
       const existingPackages = packages as Row[];
       const livePids = new Set(merged.keys());
-      let addedProducts = 0, updatedProducts = 0, addedPackages = 0, updatedPackages = 0, disabledProducts = 0, disabledPackages = 0, maintenanceCount = 0, supplierPriceRows = 0, processedProducts = 0;
+      let addedProducts = 0, updatedProducts = 0, addedPackages = 0, updatedPackages = 0, disabledProducts = 0, disabledPackages = 0, maintenanceCount = 0, supplierPriceRows = 0, processedProducts = 0, productsWithImages = 0, productsWithVideos = 0, productsWithSetupLinks = 0, productsWithExternalLinks = 0;
       const matchedProductIds = new Set<string>();
       const matchedPackageIds = new Set<string>();
       const productIdsWithVariants = new Set<string>();
@@ -182,7 +182,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         const image = str(supplierProduct.image ?? supplierProduct.image_url ?? supplierProduct.image_link ?? supplierProduct.thumbnail ?? supplierProduct.img ?? supplierProduct.photo);
         const video = str(supplierProduct.video_link ?? supplierProduct.video_url ?? supplierProduct.demo_url ?? supplierProduct.video ?? supplierProduct.youtube_url ?? supplierProduct.links?.video_link ?? supplierProduct.links?.video ?? supplierProduct.links?.demo ?? supplierProduct.video_file);
         const setup = str(supplierProduct.setup_video_link ?? supplierProduct.tutorial_url ?? supplierProduct.setup_link ?? supplierProduct.links?.setup_video_link ?? supplierProduct.links?.tutorial ?? supplierProduct.setup_video ?? supplierProduct.guide_url);
-        const updateLink = str(supplierProduct.link ?? supplierProduct.website ?? supplierProduct.download_url ?? supplierProduct.links?.link ?? supplierProduct.links?.download);
+        const updateLink = str(supplierProduct.link ?? supplierProduct.website ?? supplierProduct.download_url ?? supplierProduct.links?.link ?? supplierProduct.links?.download);\n        if (image) productsWithImages++;\n        if (video) productsWithVideos++;\n        if (setup) productsWithSetupLinks++;\n        if (updateLink) productsWithExternalLinks++;
         const supplierResellerRows = variants.map((v) => ({
           price: priceValue(v, ["reseller_price", "resellerPrice", "price_reseller", "reseller", "R", "r", "reseller_price_inr", "reseller_rate", "reseller_amount", "resellerRate", "resellerAmount"]),
           duration: durationOf(v),
@@ -283,7 +283,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
       return Response.json({
         ok: true, supplierProducts: merged.size, addedProducts, updatedProducts, addedPackages, updatedPackages,
         disabledProducts, disabledPackages, catalogueAuthoritative: authoritativeCatalogue, processedProducts, maintenance: maintenanceCount, retailPricesChanged: false,
-        supplierPriceRows, supplierPricesImported: supplierPriceRows > 0, mediaAndLinksImported: true, inrToBdtRate: INR_TO_BDT, pricingBasis: "supplier reseller INR only; user/pro prices ignored",
+        supplierPriceRows, supplierPricesImported: supplierPriceRows > 0, mediaAndLinksImported: { images: productsWithImages, videos: productsWithVideos, setupLinks: productsWithSetupLinks, externalLinks: productsWithExternalLinks }, inrToBdtRate: INR_TO_BDT, pricingBasis: "supplier reseller INR only; user/pro prices ignored",
         supplierBalance: balanceResult.ok ? (balanceResult.value.balance ?? balanceResult.value.wallet_balance ?? balanceResult.value.data?.balance ?? balanceResult.value.data?.wallet_balance ?? balanceResult.value.account?.balance ?? null) : null,
         supplierAccountType: balanceResult.ok ? (balanceResult.value.account_type ?? balanceResult.value.data?.account_type ?? null) : null,
         balanceCheckError: balanceResult.ok ? null : (balanceResult.error instanceof Error ? balanceResult.error.message : "Balance check failed"),
