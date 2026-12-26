@@ -45,6 +45,7 @@ export function ProductCard({
   const hasDiscount = (!!product.discount_price && Number(product.discount_price) > 0) || campaignActive;
   const maintenance = ["maintenance", "under_maintenance", "under maintenance"].includes(String(product.provider_status ?? "").trim().toLowerCase());
   const rememberListPosition = () => {
+    if (window.location.pathname !== "/products/") return;
     try {
       sessionStorage.setItem("panelbazarbd_products_scroll_y", String(window.scrollY));
     } catch {
