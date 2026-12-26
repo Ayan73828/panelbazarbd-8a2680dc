@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { reserveResetDeviceDailyUse } from "@/lib/reset-device-limits.server";
 
 async function assertAdmin(ctx: { supabase: any; userId: string }) {
   const { data } = await ctx.supabase.rpc("has_role", { _user_id: ctx.userId, _role: "admin" });
@@ -307,7 +308,8 @@ export const supplierResetKeyAction = createServerFn({ method: "POST" })
   }).parse(d))
   .handler(async ({ data, context }) => {
     const email = String(context.claims?.email ?? "").trim().toLowerCase();
-    if (email !== MAIN_ADMIN_EMAIL) {
+    const isMainOwner = email === MAIN_ADMIN_EMAIL;
+    if (!isMainOwner) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const [{ data: link }, { data: account }] = await Promise.all([
         supabaseAdmin.from("telegram_links").select("telegram_chat_id").eq("user_id", context.userId).maybeSingle(),
@@ -323,6 +325,10 @@ export const supplierResetKeyAction = createServerFn({ method: "POST" })
     }
     if ((data.action === "reset_key" || data.action === "check_key") && (!data.providerId || !data.key)) {
       throw new Error("Select a provider and enter the customer key");
+    }
+    if (data.action === "reset_key" && !isMainOwner) {
+      const allowedToday = await reserveResetDeviceDailyUse(data.key!);
+      if (!allowedToday) throw new Error("এই Key আজ সর্বোচ্চ ২ বার Reset হয়েছে। বাংলাদেশ সময় রাত ১২টার পর আবার Reset করা যাবে।");
     }
     const apiKey = process.env["RESELLER_API_KEY"];
     if (!apiKey) throw new Error("RESELLER_API_KEY is not configured on the website server");
