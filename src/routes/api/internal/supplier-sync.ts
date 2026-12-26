@@ -132,7 +132,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         if (state === "maintenance") maintenanceCount++;
         const categoryId = categoryFor(supplierProduct, catRows);
         const productMatch = existingProducts.find((p) => p.provider_auto_api === true && str(p.provider_product_id) === pid)
-          ?? existingProducts.find((p) => p.provider_auto_api === true && str(p.provider_name).toLowerCase() === "adminpanels.to" && str(p.name).toLowerCase() === name.toLowerCase());
+          ?? existingProducts.find((p) => p.provider_auto_api === true && ["adminpanels.to", "banti bhaiya"].includes(str(p.provider_name).toLowerCase()) && str(p.name).toLowerCase() === name.toLowerCase());
         const image = str(supplierProduct.image ?? supplierProduct.image_url);
         const video = str(supplierProduct.video_link ?? supplierProduct.links?.video_link ?? supplierProduct.video_file);
         const setup = str(supplierProduct.setup_video_link ?? supplierProduct.links?.setup_video_link);
