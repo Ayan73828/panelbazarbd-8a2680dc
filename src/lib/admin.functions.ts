@@ -297,16 +297,12 @@ export const supplierResetKeyAction = createServerFn({ method: "POST" })
     }
     const apiKey = process.env["RESELLER_API_KEY"];
     if (!apiKey) throw new Error("RESELLER_API_KEY is not configured on the website server");
-    const masterKey = process.env["RESELLER_MASTER_KEY"];
     const body = new URLSearchParams({ api_key: apiKey, action: data.action });
     if (data.providerId) body.set("provider_id", String(data.providerId));
     if (data.key) body.set("key", data.key);
     const response = await fetch("https://adminpanels.to/api/reseller_v1.php", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        ...(masterKey ? { "x-master-key": masterKey } : {}),
-      },
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body,
       signal: AbortSignal.timeout(45000),
     });
