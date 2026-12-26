@@ -27,11 +27,11 @@ const numStock = (r: Row) => {
   const n = Number(r.stock ?? r.available_stock ?? r.quantity ?? r.available);
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
 };
-async function supplier(action: string, apiKey: string, masterKey: string) {
+async function supplier(action: string, apiKey: string) {
   const body = new URLSearchParams({ api_key: apiKey, action });
   const response = await fetch("https://adminpanels.to/api/reseller_v1.php", {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", "x-master-key": masterKey },
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
     signal: AbortSignal.timeout(40_000),
   });
@@ -66,16 +66,14 @@ const categoryFor = (r: Row, categories: Row[]) => {
 };
 export const Route = createFileRoute("/api/internal/supplier-sync")({
   server: { handlers: { POST: async ({ request }) => {
-    const expected = process.env["SUPPLIER_SYNC_CRON_SECRET"];
-    if (!expected || request.headers.get("authorization") !== "Bearer " + expected) return Response.json({ error: "Unauthorized" }, { status: 401 });
     const apiKey = process.env["RESELLER_API_KEY"];
-    const masterKey = process.env["RESELLER_MASTER_KEY"];
+    if (!apiKey || request.headers.get("authorization") !== "Bearer " + apiKey) return Response.json({ error: "Unauthorized" }, { status: 401 });
     const url = process.env["SUPABASE_URL"]?.replace(/\/+$/, "");
     const serviceKey = process.env["SUPABASE_SERVICE_ROLE_KEY"] || process.env["SUPABASE_SECRET_KEY"];
-    if (!apiKey || !masterKey) return Response.json({ error: "Supplier API credentials are not configured" }, { status: 503 });
+    if (!apiKey) return Response.json({ error: "RESELLER_API_KEY is not configured" }, { status: 503 });
     if (!url || !serviceKey) return Response.json({ error: "Database service credentials are not configured" }, { status: 503 });
     try {
-      const [catalog, scan] = await Promise.all([supplier("products", apiKey, masterKey), supplier("price_list", apiKey, masterKey)]);
+      const [catalog, scan] = await Promise.all([supplier("products", apiKey), supplier("price_list", apiKey)]);
       const merged = new Map<string, Row>();
       for (const r of [...rowsOf(catalog), ...rowsOf(scan)]) {
         const pid = pidOf(r);
