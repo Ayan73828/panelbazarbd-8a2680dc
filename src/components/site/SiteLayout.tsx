@@ -45,7 +45,7 @@ const bottomNav = [
   { to: "/products", label: "Products", icon: Package },
   { to: "/dashboard/orders", label: "Orders", icon: ReceiptText },
   { to: "/dashboard/wallet", label: "Wallet", icon: Wallet },
-  { to: "/dashboard/profile", label: "Profile", icon: User },\n  { to: "/reset-key", label: "Reset Key", icon: LockKeyhole },
+  { to: "/dashboard/profile", label: "Profile", icon: User },
 ] as const;
 
 export function SiteLayout({ children }: { children: ReactNode }) {
