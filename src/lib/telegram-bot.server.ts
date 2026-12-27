@@ -40,6 +40,18 @@ async function tg(method: string, body: Record<string, unknown>) {
   }
   return j;
 }
+
+async function sendTelegramVoice(chatId: number, audioBytes: Uint8Array) {
+  const token = process.env["TELEGRAM_BOT_TOKEN"] || (await telegramSetting("telegram_bot_token"));
+  if (!token) throw new Error("TELEGRAM_BOT_TOKEN missing");
+  const form = new FormData();
+  form.set("chat_id", String(chatId));
+  form.set("voice", new Blob([audioBytes], { type: "audio/mpeg" }), "panel-bazar-reply.mp3");
+  const response = await fetch(`https://api.telegram.org/bot${token}/sendVoice`, { method: "POST", body: form });
+  const result = await response.json().catch(() => ({})) as any;
+  if (!response.ok || !result?.ok) throw new Error(result?.description ?? `Telegram sendVoice failed: ${response.status}`);
+  return result;
+}
 export const tgApi = tg;
 
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -832,6 +844,40 @@ async function handleUpdateInternal(u: any) {
         }
       } else {
         await send(chatId, answerText, { inline_keyboard: replyRows });
+      }
+      // Generate a companion voice note after the text response; audio failure never blocks text.
+      if (answer.length <= 3000) {
+        try {
+          const ttsKey = process.env["GEMINI_API_KEY"];
+          if (!ttsKey) throw new Error("GEMINI_API_KEY_MISSING_FOR_TTS");
+          const isBanglaAnswer = /[\\u0980-\\u09FF]/.test(answer);
+          const ttsResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key=" + encodeURIComponent(ttsKey), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: answer }] }],
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                responseFormat: [{ audio: { mimeType: "AUDIO_MP3", sampleRate: 44100 } }],
+                speechConfig: {
+                  voiceConfig: { voice: "Kore" },
+                  languageCode: isBanglaAnswer ? "bn-BD" : "en-US",
+                },
+              },
+            }),
+            signal: AbortSignal.timeout(60000),
+          });
+          const ttsData = await ttsResponse.json().catch(() => ({})) as any;
+          const audioBase64 = ttsData?.candidates?.[0]?.content?.parts?.find((part: any) => part?.inlineData?.data)?.inlineData?.data;
+          if (!ttsResponse.ok || !audioBase64) throw new Error(ttsData?.error?.message ?? "TTS_AUDIO_NOT_RETURNED");
+          const binary = atob(audioBase64);
+          const audioBytes = new Uint8Array(binary.length);
+          for (let index = 0; index < binary.length; index++) audioBytes[index] = binary.charCodeAt(index);
+          await sendTelegramVoice(chatId, audioBytes);
+          console.info("Telegram AI voice reply sent", { language: isBanglaAnswer ? "bn-BD" : "en-US", bytes: audioBytes.length });
+        } catch (ttsError) {
+          console.error("Telegram AI voice reply failed; text reply remains available:", ttsError instanceof Error ? ttsError.message : ttsError);
+        }
       }
       return;
     } catch (error) {
