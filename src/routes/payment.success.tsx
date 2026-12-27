@@ -94,7 +94,7 @@ function PaymentSuccess() {
             <Loader2 className="h-10 w-10 animate-spin text-primary" />
             <h1 className="font-display text-xl font-bold">Payment is processing</h1>
             <p className="text-muted-foreground">Your payment is being confirmed. Check your wallet in a minute.</p>
-            <Button asChild variant="secondary" className="h-12 w-full"><Link to="/dashboard/wallet">Go to Wallet</Link></Button>
+            <Button asChild variant="secondary" className="h-12 w-full"><Link to="/products">← Back to Shop</Link></Button>
           </>
         )}
         {state === "failed" && (
