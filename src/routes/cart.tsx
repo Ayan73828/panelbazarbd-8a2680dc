@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { ShoppingCart, Trash2, Minus, Plus } from "lucide-react";
+import { ShoppingCart, Trash2, Minus, Plus, PartyPopper, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { SiteLayout, PageHeader } from "@/components/site/SiteLayout";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { readCart, removeCartItem, saveCart, clearCart, type CartItem } from "@/
 import { supabase } from "@/integrations/supabase/client";
 import { telegramNotifyEvent } from "@/lib/telegram-notifications.functions";
 import { playMoneyDeduct } from "@/lib/sounds";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/cart")({
   head: () => ({ meta: [{ title: "Cart — PANEL BAZAR BD" }, { name: "robots", content: "noindex,follow" }] }),
@@ -19,6 +20,7 @@ export const Route = createFileRoute("/cart")({
 function CartPage() {
   const [items, setItems] = useState<CartItem[]>([]);
   const [busy, setBusy] = useState(false);
+  const [checkoutSuccess, setCheckoutSuccess] = useState<{ items: number; total: number } | null>(null);
   const [err, setErr] = useState("");
   const [packagePrices, setPackagePrices] = useState<Map<string, { price: number; proPrice: number | null }>>(new Map());
   const [packagePricesLoaded, setPackagePricesLoaded] = useState(false);
@@ -109,10 +111,10 @@ function CartPage() {
     setBusy(false);
     if (failed) { setErr("কিছু অর্ডার সম্পন্ন হয়েছে, কিন্তু একটি অর্ডার ব্যর্থ হয়েছে: " + failed + "। সফল অর্ডারগুলো My Orders-এ দেখুন।"); return; }
     clearCart(); setItems([]);
-    toast.success("সব পণ্যের অর্ডার সফল হয়েছে!");
-    navigate({ to: "/dashboard/orders" });
+    try { sessionStorage.setItem("panelbazarbd_skip_order_celebration", "true"); } catch {}
+    setCheckoutSuccess({ items: completed.size, total });
   }
-  return <SiteLayout><div className="mx-auto w-full max-w-6xl px-4 py-8">
+  return <SiteLayout><><div className="mx-auto w-full max-w-6xl px-4 py-8">
     <PageHeader title="Shopping Cart" description="Validation বেছে নিন, সব পণ্য একসঙ্গে checkout করুন." />
     {!items.length ? <div className="panel p-8 text-center"><ShoppingCart className="mx-auto mb-3 h-8 w-8 text-muted-foreground" /><p className="font-semibold">Your cart is empty</p><p className="mt-1 text-sm text-muted-foreground">প্রোডাক্টে Buy Now চাপুন, Validation/Duration বেছে Add to Cart করুন।</p><Button asChild className="mt-4 rounded-full"><Link to="/products">Browse products</Link></Button></div> :
       <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
@@ -129,5 +131,20 @@ function CartPage() {
           <Button className="w-full rounded-full" disabled={busy || packagePriceLoading || proPriceMissing} onClick={checkout}>{busy ? "Processing…" : insufficient ? "Add Balance & Checkout" : "Checkout · " + money(total, settings.currency_symbol)}</Button><p className="text-xs text-muted-foreground">Reseller discount সহ মোট মূল্য দেখানো হচ্ছে।</p>
         </aside>
       </div>}
-  </div></SiteLayout>;
+  </div>
+    <Dialog open={!!checkoutSuccess} onOpenChange={(v) => { if (!v) setCheckoutSuccess(null); }}>
+      <DialogContent className="max-w-sm overflow-hidden text-center">
+        <div className="relative mx-auto mt-2 flex h-28 w-28 items-center justify-center rounded-full bg-emerald-500/10">
+          <span className="absolute inset-0 animate-ping rounded-full border-2 border-emerald-500/25" />
+          <PartyPopper className="h-14 w-14 animate-[bounce_1.2s_ease-in-out_infinite] text-emerald-500" />
+          <Sparkles className="absolute -right-2 top-1 h-7 w-7 animate-pulse text-amber-500" />
+        </div>
+        <DialogHeader><DialogTitle className="text-center text-2xl">Thank You for Your Purchase!</DialogTitle></DialogHeader>
+        <p className="text-sm leading-6 text-muted-foreground">আপনার অর্ডার সফলভাবে সম্পন্ন হয়েছে। PANEL BAZAR BD থেকে কেনাকাটা করার জন্য ধন্যবাদ!</p>
+        {checkoutSuccess && <div className="rounded-xl bg-muted/70 p-3 text-sm"><div className="flex justify-between"><span className="text-muted-foreground">Items</span><b>{checkoutSuccess.items}</b></div><div className="mt-1 flex justify-between"><span className="text-muted-foreground">Total paid</span><b>{money(checkoutSuccess.total, settings.currency_symbol)}</b></div></div>}
+        <Button className="w-full" onClick={() => { setCheckoutSuccess(null); navigate({ to: "/dashboard/orders" }); }}>View My Orders</Button>
+        <Button variant="ghost" className="w-full" onClick={() => setCheckoutSuccess(null)}>Continue Shopping</Button>
+      </DialogContent>
+    </Dialog>
+  </></SiteLayout>;
 }
