@@ -1664,13 +1664,13 @@ async function handleCallback(cq: any) {
     if (id === "talkai") {
       await setState(chatId, "telegram_ai_intro", { ai_history: [] });
       return screen(chatId, cq.message?.message_id,
-        "🤖 <b>◈ TALK TO AI • 24/7 HELP ◈</b>\\n━━━━━━━━━━━━━━━━━━\\nHi! I'm your 24/7 store assistant. I can help with products, prices, stock, orders, resets &amp; payments.\\n\\n🎙️ Tap below and send your question by Voice or Text!",
+        "🤖 <b>◈ TALK TO AI • 24/7 HELP ◈</b>\n━━━━━━━━━━━━━━━━━━\nHi! I'm your 24/7 store assistant. I can help with products, prices, stock, orders, resets &amp; payments.\n\n🎙️ Tap below and send your question by Voice or Text!",
         { inline_keyboard: [[premiumButton({ text: "🤖 Talk to AI", callback_data: "menu:aiopen" }, "success")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
     }
     if (id === "aiopen") {
       await setState(chatId, "telegram_ai_chat", { ai_history: [] });
       return screen(chatId, cq.message?.message_id,
-        "🤖 <b>◈ AI ASSISTANT LIVE ◈</b>\\n━━━━━━━━━━━━━━━━━━\\n🎙️ I'm listening! Send your question by Voice or Text anytime.\\n\\n🤖 <b>◈ AI ASSISTANT LIVE ◈</b>\\n━━━━━━━━━━━━━━━━━━\\n🎙️ আমি শুনছি! যেকোনো সময় আপনার প্রশ্ন Text অথবা Voice Message-এ পাঠান।",
+        "🤖 <b>◈ AI ASSISTANT LIVE ◈</b>\n━━━━━━━━━━━━━━━━━━\n🎙️ I'm listening! Send your question by Voice or Text anytime.\n\n🤖 <b>◈ AI ASSISTANT LIVE ◈</b>\n━━━━━━━━━━━━━━━━━━\n🎙️ আমি শুনছি! যেকোনো সময় আপনার প্রশ্ন Text অথবা Voice Message-এ পাঠান।",
         { inline_keyboard: [[premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
     }
     if (id === "support") return showSupport(chatId, cq.message?.message_id);
