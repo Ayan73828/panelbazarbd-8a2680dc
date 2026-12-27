@@ -911,9 +911,9 @@ const TELEGRAM_CATEGORY_ORDER = [
 
 function telegramProductCategories(product: any): string[] {
   const name = normalizeTelegramCatalogName(product?.name);
-  // PARO TEAM FF ALL is Android-only but supports both rooted and non-rooted devices.
+  // PATO/PARO TEAM FF ALL is Android-only but supports both rooted and non-rooted devices.
   // Show it in both Android categories instead of the general FOR ALL DEVICE group.
-  if (name.includes("PAROTEAM") && name.includes("FFALL")) return ["android_root", "android_nonroot"];
+  if ((name.includes("PATOTEAM") || name.includes("PAROTEAM")) && name.includes("FFALL")) return ["android_root", "android_nonroot"];
   // Other explicit FF ALL / ALL DEVICE labels belong to FOR ALL DEVICE.
   if (name.includes("FFALL") || name.includes("ALLDEVICE") || name.includes("FORALLDEVICE")) return ["all_devices"];
   if (name.includes("IOS") || name.includes("IPHONE") || name.includes("IPAD")) return ["ios"];
