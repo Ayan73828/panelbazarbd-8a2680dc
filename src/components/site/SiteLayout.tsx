@@ -65,7 +65,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
     refetchInterval: 10000,
     refetchIntervalInBackground: false,
     queryFn: async () => {
-      const { data, error } = await supabase.from("payments").select("id,amount,status,created_at,updated_at").eq("user_id", user!.id).order("created_at", { ascending: false }).limit(100);
+      const { data, error } = await supabase.from("payments").select("id,amount,status,created_at").eq("user_id", user!.id).order("created_at", { ascending: false }).limit(100);
       if (error) throw error;
       return data ?? [];
     },
