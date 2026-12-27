@@ -553,9 +553,19 @@ async function handleUpdateInternal(u: any) {
       .map((message_id: number) => tg("deleteMessage", { chat_id: chatId, message_id }).catch(() => undefined)))
       .catch(() => undefined);
     const payload = text.split(/\s+/)[1] ?? "";
-    const rawReferrerId = payload.startsWith("ref_") ? payload.slice(4) : "";
-    const validReferrerId = /^\d+$/.test(rawReferrerId) && Number(rawReferrerId) !== m.from.id
-      ? Number(rawReferrerId) : null;
+    const rawReferrerCode = payload.startsWith("ref_") ? payload.slice(4) : "";
+    let validReferrerId: number | null = null;
+    if (/^\d{8}$/.test(rawReferrerCode)) {
+      const referralDb = await admin();
+      const { data: codeRow } = await referralDb.from("telegram_referral_codes")
+        .select("telegram_user_id").eq("referral_code", rawReferrerCode).maybeSingle();
+      const candidate = Number(codeRow?.telegram_user_id ?? 0);
+      if (candidate > 0 && candidate !== m.from.id) validReferrerId = candidate;
+    } else if (/^\d+$/.test(rawReferrerCode)) {
+      // Keep previously shared full Telegram-ID links working.
+      const candidate = Number(rawReferrerCode);
+      if (candidate > 0 && candidate !== m.from.id) validReferrerId = candidate;
+    }
     // Telegram referrals are intentionally independent of the website referral system.
     const nextData = {
       recent_bot_message_ids: [...persistentIds],
@@ -570,7 +580,7 @@ async function handleUpdateInternal(u: any) {
     const account = user ?? await ensureTelegramAccount(m.from.id, chatId, m.from.username, m.from.first_name);
     if (validReferrerId && !st.data?.phone_shared) {
       return send(chatId,
-        "🎁 <b>বন্ধুর Referral Link দিয়ে এসেছেন!</b>\n\nReferral নিশ্চিত করতে নিচের <b>📱 SHARE MY NUMBER</b> বাটনে নিজের Telegram নম্বর শেয়ার করুন। সফল হলে আপনার বন্ধুর account-এ ৳৫ bonus যোগ হবে।",
+        "🎁 <b>বন্ধুর Referral Link দিয়ে এসেছেন!</b>\n\nReferral নিশ্চিত করতে নিচের <b>📱 SHARE MY NUMBER</b> বাটনে নিজের Telegram নম্বর শেয়ার করুন। সফল হলে আপনার বন্ধুর balance-এ ৳২.৫০ যোগ হবে।",
         SHARE_NUMBER);
     }
     return welcome(chatId, account, undefined, m.from.id);
@@ -886,7 +896,7 @@ async function handleUpdateInternal(u: any) {
           phone: String(m.contact.phone_number ?? "").slice(0, 30),
           pending_telegram_referrer_id: null,
         });
-        return send(chatId, "🎉 Referral নিশ্চিত হয়েছে! আপনার বন্ধুর account-এ <b>৳৫</b> bonus যোগ হয়েছে। এখন Telegram bot ব্যবহার করতে পারবেন।", MENU);
+        return send(chatId, "🎉 Referral নিশ্চিত হয়েছে! আপনার বন্ধুর balance-এ <b>৳২.৫০</b> যোগ হয়েছে। এখন Telegram bot ব্যবহার করতে পারবেন।", MENU);
       }
       await setState(chatId, "guest_auth", {
         phone_shared: true,
@@ -1536,8 +1546,25 @@ async function handleCallback(cq: any) {
       const { count: referralCountRaw, error } = await db.from("telegram_referrals")
         .select("id", { count: "exact", head: true }).eq("referrer_telegram_user_id", cq.from.id);
       const referralCount = error ? 0 : (referralCountRaw ?? 0);
-      const referralLink = `https://t.me/${"panelbazarbd_bot"}?start=ref_${cq.from.id}`;
-      const text = `🤝 <b>TELEGRAM REFERRAL PROGRAM</b>\n\n🎁 প্রতি সফল Telegram referral-এ reward: <b>৳২.৫০</b>\n👥 Successful Telegram referrals: <b>${referralCount}</b>\n\n🔗 <b>আপনার Telegram referral link:</b>\n${esc(referralLink)}\n\nবন্ধুকে এই link দিন। সে Start চাপার পর <b>📱 SHARE MY NUMBER</b> করলে আপনার balance-এ ৳৫ যোগ হবে।\n\nএই referral system website referral থেকে সম্পূর্ণ আলাদা।`;
+      let { data: referralCodeRow } = await db.from("telegram_referral_codes")
+        .select("referral_code").eq("telegram_user_id", cq.from.id).maybeSingle();
+      if (!referralCodeRow?.referral_code) {
+        for (let attempt = 0; attempt < 5 && !referralCodeRow?.referral_code; attempt++) {
+          const code = String(Math.floor(10_000_000 + Math.random() * 90_000_000));
+          const { data: inserted } = await db.from("telegram_referral_codes")
+            .insert({ telegram_user_id: cq.from.id, referral_code: code })
+            .select("referral_code").maybeSingle();
+          if (inserted?.referral_code) referralCodeRow = inserted;
+          else {
+            const { data: existing } = await db.from("telegram_referral_codes")
+              .select("referral_code").eq("telegram_user_id", cq.from.id).maybeSingle();
+            if (existing?.referral_code) referralCodeRow = existing;
+          }
+        }
+      }
+      const referralCode = referralCodeRow?.referral_code ?? String(cq.from.id);
+      const referralLink = `https://t.me/${"panelbazarbd_bot"}?start=ref_${referralCode}`;
+      const text = `🤝 <b>TELEGRAM REFERRAL PROGRAM</b>\n\n🎁 প্রতি সফল Telegram referral-এ reward: <b>৳২.৫০</b>\n👥 Successful Telegram referrals: <b>${referralCount}</b>\n\n🔗 <b>আপনার Telegram referral link:</b>\n${esc(referralLink)}\n\nবন্ধুকে এই link দিন। সে Start চাপার পর <b>📱 SHARE MY NUMBER</b> করলে আপনার balance-এ <b>৳২.৫০</b> যোগ হবে।\n\nএই referral system website referral থেকে সম্পূর্ণ আলাদা।`;
       return screen(chatId, cq.message?.message_id, text, { inline_keyboard: [[{ text: "⬅️ Back to Main Menu", callback_data: "menu:home" }]] });
     }
     if (id === "supportticket") {
