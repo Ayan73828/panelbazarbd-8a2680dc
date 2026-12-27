@@ -260,10 +260,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
         if (!productMatch || Number(productMatch.price ?? 0) <= 0) productPatch.price = retailPriceCandidates.length ? Math.min(...retailPriceCandidates) : 0;
         const productStock = numStock(supplierProduct);
         if (productStock !== null) productPatch.provider_stock = productStock;
-        // Do not overwrite manually configured media when the supplier omits it.
-        // A supplied video takes display priority; keep existing photos as fallback.
-        if (video) productPatch.demo_url = video;
-        if (image) productPatch.image_url = image;
+        // Media is managed manually in admin; supplier sync must never change it.
         if (setup) productPatch.setup_tutorial_url = setup;
         if (updateLink) productPatch.tutorial_url = updateLink;
         if (str(supplierProduct.description)) productPatch.full_description = str(supplierProduct.description);
