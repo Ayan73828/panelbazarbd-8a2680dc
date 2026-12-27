@@ -1622,12 +1622,23 @@ async function handleCallback(cq: any) {
   }
     if (kind === "cat" && id) return showCategoryProducts(chatId, id, cq.message?.message_id);
   if (kind === "p" && id) {
-    const [{ data: p }, { data: pk }, pricing] = await Promise.all([
-      db.from("products").select("name,short_description,provider_name,category_id,setup_tutorial_url").eq("id", id).maybeSingle(),
-      db.from("product_packages").select("id,name,price,pro_reseller_price,provider_auto_api,provider_stock,provider_product_id,provider_duration").eq("product_id", id).eq("is_active", true).order("sort_order"),
+    const [{ data: p }, { data: pk }, { data: stock }, pricing] = await Promise.all([
+      db.from("products").select("name,short_description,provider_name,provider_status,category_id,setup_tutorial_url").eq("id", id).maybeSingle(),
+      db.from("product_packages").select("id,name,price,pro_reseller_price,provider_auto_api,provider_stock,provider_status,provider_product_id,provider_duration").eq("product_id", id).eq("is_active", true).order("sort_order"),
+      db.rpc("package_stock", { p_product_id: id }),
       telegramPricingSettings(db),
     ]);
-    const localPackages = pk ?? [];
+    const manualStock = new Map<string, number>((stock ?? []).map((row: any) => [String(row.package_id), Number(row.available ?? 0)]));
+    const blockedProviderStates = new Set(["maintenance", "under_maintenance", "under maintenance", "out_of_stock", "sold_out", "unavailable"]);
+    const localPackages = (pk ?? []).filter((pkg: any) => {
+      if (Number(manualStock.get(String(pkg.id)) ?? 0) > 0) return true;
+      const packageStatus = String(pkg.provider_status ?? "").trim().toLowerCase();
+      const productStatus = String(p?.provider_status ?? "").trim().toLowerCase();
+      const supplierReady = Boolean(pkg.provider_auto_api && pkg.provider_product_id && pkg.provider_duration
+        && telegramEffectivePackagePrice(user, pkg, pricing) > 0
+        && (pkg.provider_stock == null || Number(pkg.provider_stock) > 0));
+      return supplierReady && !blockedProviderStates.has(packageStatus) && !blockedProviderStates.has(productStatus);
+    });
     if (!localPackages.length) return screen(chatId, cq.message?.message_id, "এই প্রোডাক্টে কোনো প্যাকেজ নেই।", { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Shop", callback_data: "menu:products" }, "primary")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
     const tutorialUrl = safeTelegramUrl(p?.setup_tutorial_url);
     const rows: any[] = localPackages.map((pkg: any) => {
@@ -1709,6 +1720,12 @@ async function handleCallback(cq: any) {
         const orderMessageId = orderMessage?.result?.message_id;
         if (typeof orderMessageId === "number") await preserveOrderMessage(chatId, orderMessageId);
         return orderMessage;
+      }
+      if (result.status === "coupon_error") {
+        const message = String(result.error ?? result.message ?? "COUPON_INVALID");
+        return screen(chatId, cq.message?.message_id, "❌ " + telegramCouponErrorText(message), {
+          inline_keyboard: [[{ text: "🎟️ Re-enter Coupon", callback_data: "couponapply:" + id }], [premiumButton({ text: "⬅️ Back to Shop", callback_data: `p:${pkg.product_id}` }, "primary")]],
+        });
       }
       if (result.status === "failed") {
         return screen(chatId, cq.message?.message_id, `❌ ${esc(result.message || "অর্ডার সম্পন্ন হয়নি। টাকা ফেরত দেওয়া হয়েছে।")}`, { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Shop", callback_data: `p:${pkg.product_id}` }, "primary")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
