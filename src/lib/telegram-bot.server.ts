@@ -649,34 +649,72 @@ async function handleUpdateInternal(u: any) {
         prompt = String(transcript.text).trim();
       }
       if (!prompt || prompt.length > 6000) return send(chatId, "একবারে সর্বোচ্চ ৬,০০০ অক্ষরের মেসেজ পাঠান।");
-      const openaiKey = process.env["OPENAI_API_KEY"];
-      if (!openaiKey) throw new Error("OPENAI_API_KEY_MISSING");
       const history = Array.isArray(st.data?.ai_history) ? st.data.ai_history.slice(-10) : [];
-      const input = [
-        ...history.map((item: any) => ({
-          role: item?.role === "model" ? "assistant" : "user",
-          content: Array.isArray(item?.parts) ? item.parts.map((part: any) => String(part?.text ?? "")).join("") : String(item?.content ?? ""),
-        })).filter((item: any) => item.content),
-        { role: "user", content: prompt },
+      const systemPrompt = "You are Panel Bazar BD's helpful Telegram AI assistant. For EVERY reply, provide two clearly separated sections in this exact order: English first, then Bangla translation. Use plain-text headings exactly '🇬🇧 ENGLISH' and '🇧🇩 বাংলা'. Keep both sections concise, natural, accurate, and equivalent in meaning. Preserve product names, numbers, prices, and technical terms. You may answer general questions and Panel Bazar questions. Never invent order, payment, account, balance, stock, or live product data; for private account/order issues, direct the user to My Order or Support. Do not claim to have performed actions.";
+      const historyMessages = history.map((item: any) => ({
+        role: item?.role === "model" ? "assistant" : "user",
+        content: Array.isArray(item?.parts) ? item.parts.map((part: any) => String(part?.text ?? "")).join("") : String(item?.content ?? ""),
+      })).filter((item: any) => item.content);
+      const messages = [...historyMessages, { role: "user", content: prompt }];
+      let answer = "";
+      const providers: Array<{ name: string; run: () => Promise<string> }> = [
+        { name: "Gemini", run: async () => {
+          const key = process.env["GEMINI_API_KEY"];
+          if (!key) throw new Error("GEMINI_API_KEY_MISSING");
+          const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(key), {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              contents: messages.map((item: any) => ({ role: item.role === "assistant" ? "model" : "user", parts: [{ text: item.content }] })),
+              generationConfig: { maxOutputTokens: 1200, temperature: 0.7 },
+            }),
+            signal: AbortSignal.timeout(45000),
+          });
+          const data = await response.json().catch(() => ({})) as any;
+          if (!response.ok) throw new Error(data?.error?.message ?? String(response.status));
+          const value = String(data?.candidates?.[0]?.content?.parts?.map((part: any) => part.text ?? "").join("") ?? "").trim();
+          if (!value) throw new Error("EMPTY_RESPONSE");
+          return value;
+        }},
+        { name: "Groq", run: async () => {
+          const key = process.env["GROQ_API_KEY"];
+          if (!key) throw new Error("GROQ_API_KEY_MISSING");
+          const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+            body: JSON.stringify({ model: "openai/gpt-oss-120b", messages: [{ role: "system", content: systemPrompt }, ...messages], max_tokens: 1200 }),
+            signal: AbortSignal.timeout(45000),
+          });
+          const data = await response.json().catch(() => ({})) as any;
+          if (!response.ok) throw new Error(data?.error?.message ?? String(response.status));
+          const value = String(data?.choices?.[0]?.message?.content ?? "").trim();
+          if (!value) throw new Error("EMPTY_RESPONSE");
+          return value;
+        }},
+        { name: "OpenRouter", run: async () => {
+          const key = process.env["OPENROUTER_API_KEY"];
+          if (!key) throw new Error("OPENROUTER_API_KEY_MISSING");
+          const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, "HTTP-Referer": "https://panelbazarbd.shop", "X-Title": "Panel Bazar BD" },
+            body: JSON.stringify({ model: "openrouter/free", messages: [{ role: "system", content: systemPrompt }, ...messages], max_tokens: 1200 }),
+            signal: AbortSignal.timeout(45000),
+          });
+          const data = await response.json().catch(() => ({})) as any;
+          if (!response.ok) throw new Error(data?.error?.message ?? String(response.status));
+          const value = String(data?.choices?.[0]?.message?.content ?? "").trim();
+          if (!value) throw new Error("EMPTY_RESPONSE");
+          return value;
+        }},
       ];
-      const aiResponse = await fetch("https://api.openai.com/v1/responses", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${openaiKey}` },
-        body: JSON.stringify({
-          model: "gpt-6.3-astra",
-          instructions: "You are Panel Bazar BD's helpful Telegram AI assistant. For EVERY reply, provide two clearly separated sections in this exact order: English first, then Bangla translation. Use plain-text headings exactly '🇬🇧 ENGLISH' and '🇧🇩 বাংলা' (do not output HTML tags). Keep both sections concise, natural, accurate, and equivalent in meaning. Preserve product names, numbers, prices, and technical terms. You may answer general questions and Panel Bazar questions. Never invent order, payment, account, balance, stock, or live product data; for private account/order issues, direct the user to My Order or Support. Do not claim to have performed actions. Output Telegram-safe HTML only when needed.",
-          input,
-          max_output_tokens: 1200,
-        }),
-        signal: AbortSignal.timeout(45000),
-      });
-      const generated = await aiResponse.json().catch(() => ({})) as any;
-      if (!aiResponse.ok) {
-        console.error("Telegram AI OpenAI error", generated?.error?.message ?? aiResponse.status);
-        throw new Error("AI_RESPONSE_FAILED");
+      for (const provider of providers) {
+        try {
+          answer = await provider.run();
+          console.info("Telegram AI provider succeeded:", provider.name);
+          break;
+        } catch (providerError) {
+          console.error("Telegram AI provider failed:", provider.name, providerError instanceof Error ? providerError.message : providerError);
+        }
       }
-      const answer = String(generated?.output?.flatMap((item: any) => item?.type === "message" ? (item.content ?? []).filter((part: any) => part?.type === "output_text").map((part: any) => part.text ?? "") : []).join("") ?? "").trim();
-      if (!answer) throw new Error("AI_EMPTY_RESPONSE");
+      if (!answer) throw new Error("ALL_AI_PROVIDERS_FAILED");
       const nextHistory = [
         ...history,
         { role: "user", parts: [{ text: prompt }] },
