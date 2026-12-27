@@ -138,6 +138,11 @@ export function SiteLayout({ children }: { children: ReactNode }) {
     try {
       const raw = window.localStorage.getItem(key);
       const previous = raw ? JSON.parse(raw) as Record<string, string> : {};
+      if (window.sessionStorage.getItem("panelbazarbd_skip_order_celebration") === "true") {
+        window.sessionStorage.removeItem("panelbazarbd_skip_order_celebration");
+        window.localStorage.setItem(key, JSON.stringify(current));
+        return;
+      }
       const completed = (orders.data as any[]).find((order) => order.status === "completed" && previous[order.id] && previous[order.id] !== "completed");
       const recentlyCompleted = !raw ? (orders.data as any[]).find((order) => order.status === "completed" && Date.now() - new Date(order.updated_at ?? order.created_at).getTime() < 2 * 60 * 60 * 1000) : null;
       const newlyCompleted = completed ?? recentlyCompleted;
