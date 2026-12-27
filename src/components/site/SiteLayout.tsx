@@ -25,6 +25,8 @@ import {
   Wallet,
   Volume2,
   VolumeX,
+  PartyPopper,
+  CheckCircle2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -99,8 +101,59 @@ export function SiteLayout({ children }: { children: ReactNode }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>([]);
   const [loadedNotificationsStorageKey, setLoadedNotificationsStorageKey] = useState<string | null>(null);
+  const [celebration, setCelebration] = useState<{ kind: "deposit" | "purchase"; title: string; message: string; amount?: number; item?: string; id?: string } | null>(null);
   const readNotificationsStorageKey = `panelbazarbd:read-notifications:${user?.id ?? "guest"}`;
   const unreadNotificationCount = notificationItems.filter((item) => !readNotificationIds.includes(item.id)).length;
+
+  // Show a deposit thank-you even if the customer returns after the admin has approved it.
+  useEffect(() => {
+    if (!user?.id || !txs.isSuccess || !txs.data) return;
+    const key = `panelbazarbd:last-deposit-popup:${user.id}`;
+    const latest = txs.data.find((tx: any) => tx.type === "deposit");
+    if (!latest) return;
+    const latestTime = new Date(latest.created_at).getTime();
+    try {
+      const stored = window.localStorage.getItem(key);
+      const lastSeen = stored ? Number(stored) : Date.now() - 2 * 60 * 60 * 1000;
+      if (Number.isFinite(latestTime) && latestTime > lastSeen) {
+        setCelebration((current) => current ?? {
+          kind: "deposit",
+          title: "Thank You for Your Deposit!",
+          message: "আপনার Deposit সফলভাবে Approved হয়েছে এবং Wallet-এ Balance যোগ হয়েছে। PANEL BAZAR BD-এর সঙ্গে থাকার জন্য ধন্যবাদ!",
+          amount: Number(latest.amount ?? 0),
+        });
+        window.localStorage.setItem(key, String(Math.max(lastSeen, latestTime)));
+      } else if (!stored) {
+        window.localStorage.setItem(key, String(Date.now()));
+      }
+    } catch {}
+  }, [user?.id, txs.data, txs.isSuccess]);
+
+  // Track order status locally so a pending order approved while the user is away
+  // can trigger its success animation when they next return.
+  useEffect(() => {
+    if (!user?.id || !orders.isSuccess || !orders.data) return;
+    const key = `panelbazarbd:order-popup-status:${user.id}`;
+    const current = Object.fromEntries((orders.data as any[]).map((order) => [order.id, order.status]));
+    try {
+      const raw = window.localStorage.getItem(key);
+      const previous = raw ? JSON.parse(raw) as Record<string, string> : {};
+      const completed = (orders.data as any[]).find((order) => order.status === "completed" && previous[order.id] && previous[order.id] !== "completed");
+      const recentlyCompleted = !raw ? (orders.data as any[]).find((order) => order.status === "completed" && Date.now() - new Date(order.updated_at ?? order.created_at).getTime() < 2 * 60 * 60 * 1000) : null;
+      const newlyCompleted = completed ?? recentlyCompleted;
+      if (newlyCompleted) {
+        setCelebration((active) => active ?? {
+          kind: "purchase",
+          title: "Your Order Is Approved!",
+          message: "আপনার Purchase সফলভাবে সম্পন্ন হয়েছে। ধন্যবাদ! আপনার Key ও Access My Orders-এ পাবেন।",
+          amount: Number(newlyCompleted.total ?? 0),
+          item: newlyCompleted.product_name,
+          id: newlyCompleted.id,
+        });
+      }
+      window.localStorage.setItem(key, JSON.stringify(current));
+    } catch {}
+  }, [user?.id, orders.data, orders.isSuccess]);
 
   useEffect(() => {
     try {
@@ -287,6 +340,18 @@ export function SiteLayout({ children }: { children: ReactNode }) {
         </div>
       </footer>
 
+      <Dialog open={!!celebration} onOpenChange={(open) => { if (!open) setCelebration(null); }}>
+        <DialogContent className="max-w-sm overflow-hidden text-center">
+          <div className={`relative mx-auto mt-2 flex h-28 w-28 items-center justify-center rounded-full ${celebration?.kind === "deposit" ? "bg-sky-500/10" : "bg-emerald-500/10"}`}>
+            <span className={`absolute inset-0 animate-ping rounded-full border-2 ${celebration?.kind === "deposit" ? "border-sky-500/25" : "border-emerald-500/25"}`} />
+            {celebration?.kind === "deposit" ? <CheckCircle2 className="h-14 w-14 animate-[pulse_1.5s_ease-in-out_infinite] text-sky-500" /> : <PartyPopper className="h-14 w-14 animate-[bounce_1.2s_ease-in-out_infinite] text-emerald-500" />}
+          </div>
+          <DialogHeader><DialogTitle className="text-center text-2xl">{celebration?.title}</DialogTitle></DialogHeader>
+          <p className="text-sm leading-6 text-muted-foreground">{celebration?.message}</p>
+          {celebration?.amount !== undefined && <div className="rounded-xl bg-muted/70 p-3"><p className="text-xs text-muted-foreground">{celebration.kind === "deposit" ? "Amount credited" : "Order total"}</p><p className="mt-1 text-2xl font-bold text-primary">{money(celebration.amount, settings.currency_symbol)}</p>{celebration.item && <p className="mt-1 text-xs text-muted-foreground">{celebration.item}</p>}</div>}
+          <Button className="w-full" onClick={() => setCelebration(null)}>{celebration?.kind === "deposit" ? "Thank You" : "Awesome!"}</Button>
+        </DialogContent>
+      </Dialog>
       <Dialog open={!!selectedNotification} onOpenChange={(open) => { if (!open) setSelectedNotification(null); }}><DialogContent className="max-h-[80vh] overflow-y-auto"><DialogHeader><DialogTitle>{selectedNotification?.title}</DialogTitle></DialogHeader><div className="whitespace-pre-wrap break-words text-sm leading-6">{selectedNotification?.message}</div>{selectedNotification && <p className="text-xs text-muted-foreground">{new Date(selectedNotification.createdAt).toLocaleString()}</p>}</DialogContent></Dialog>
       {activePopup && <aside className="fixed bottom-24 right-3 z-50 w-[min(22rem,calc(100vw-1.5rem))] rounded-2xl border border-primary/20 bg-background/95 p-4 shadow-2xl backdrop-blur-xl sm:bottom-6 sm:right-6" role="status"><div className="flex items-start gap-3"><span className="rounded-xl bg-primary/10 p-2 text-primary"><Gift className="h-5 w-5" /></span><div className="min-w-0 flex-1"><p className="font-semibold">{activePopup.title}</p><p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground">{activePopup.message}</p></div><Button type="button" variant="ghost" size="sm" aria-label="Close offer popup" onClick={() => setDismissedPopupIds((ids) => [...ids, activePopup.id])}>×</Button></div></aside>}
       <FloatingContact />
