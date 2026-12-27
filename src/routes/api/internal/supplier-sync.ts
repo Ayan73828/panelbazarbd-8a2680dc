@@ -310,7 +310,7 @@ export const Route = createFileRoute("/api/internal/supplier-sync")({
           }
           const retailPrice = supplierResellerPrice === null ? null : retailPriceFromResellerInr(supplierResellerPrice, duration);
           // Keep manually adjusted 15-day prices on subsequent syncs.
-          if (retailPrice !== null && !(existing && /^\s*15\s*days?\b/i.test(duration))) patch.price = retailPrice;
+          if (retailPrice !== null && !existing) patch.price = retailPrice;
           if (supplierResellerPrice !== null) supplierPriceRows++;
           if (stock !== null) patch.provider_stock = stock;
           if (existing) {
