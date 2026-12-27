@@ -803,7 +803,9 @@ async function handleUpdateInternal(u: any) {
       const answerText = safeAnswer;
       const normalizedPrompt = normalizeTelegramCatalogName(prompt);
       const normalizedAiAnswer = normalizeTelegramCatalogName(answer);
-      const purchaseSearchText = normalizedPrompt + normalizedAiAnswer;
+      const recentConversationText = historyMessages.slice(-6).map((item: any) => item.content).join(" ");
+      const normalizedHistoryText = normalizeTelegramCatalogName(recentConversationText);
+      const purchaseSearchText = normalizedPrompt + normalizedAiAnswer + normalizedHistoryText;
       const purchaseIntent = /\b(buy|order|purchase|get|take|want|need|select|choose)\b/i.test(prompt) || /নিব|নেব|নিতে|নিচ্ছি|কিনব|কিনতে চাই|নিতে চাই|অর্ডার করব|কিনে দাও|নিতে চাচ্ছি|কিনতে চাচ্ছি|চয়েস করছি|চয়েস করছি|সিলেক্ট করছি|পছন্দ করছি|nite chai|nibo|nibo|kinbo|kinte chai|select kortesi|select korchi|choose kortesi|order dite chai/i.test(prompt);
       const productScores = (catalogProducts ?? []).map((product: any) => {
         const name = normalizeTelegramCatalogName(product.name);
@@ -813,7 +815,7 @@ async function handleUpdateInternal(u: any) {
         if (prefix.length >= 6 && purchaseSearchText.includes(prefix)) return { product, score: 70 + prefix.length };
         const tokens = String(product.name ?? "").toUpperCase().split(/[^A-Z0-9]+/).filter((token: string) => token.length >= 3);
         const matchedTokens = tokens.filter((token: string) => purchaseSearchText.includes(token));
-        const mxAliasMatch = /(?:এম\s*এক্স?|em\s*x|\bmx\b)/i.test(prompt) && /MX\s*FF/i.test(String(product.name ?? ""));
+        const mxAliasMatch = /(?:এম\s*এক্স?|em\s*x|\bmx\b)/i.test(prompt + " " + recentConversationText) && /MX\s*FF/i.test(String(product.name ?? ""));
         return { product, score: mxAliasMatch ? 90 : (matchedTokens.length ? 20 + matchedTokens.reduce((sum: number, token: string) => sum + token.length, 0) : 0) };
       }).sort((a: any, b: any) => b.score - a.score);
       const matchedProduct = purchaseIntent && productScores[0]?.score > 0
