@@ -882,7 +882,7 @@ async function handleUpdateInternal(u: any) {
               contents: [{ role: "user", parts: [{ text: answer }] }],
               generationConfig: {
                 responseModalities: ["AUDIO"],
-                responseFormat: [{ audio: { mimeType: "AUDIO_MP3", sampleRate: 44100 } }],
+                responseFormat: { audio: { mimeType: "AUDIO_MP3", sampleRate: 44100 } },
                 speechConfig: {
                   voiceConfig: { voice: "Kore" },
                   languageCode: isBanglaAnswer ? "bn-BD" : "en-US",
