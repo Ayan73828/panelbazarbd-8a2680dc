@@ -295,6 +295,7 @@ function BuyDialog({ open, onOpenChange, product, tutorialUrl, packages, package
   const { user, profile, refresh } = useAuth();
   const { settings } = useSettings();
   const cur = settings.currency_symbol;
+  const hasProPackages = packages.some((pkg) => Number(pkg.pro_reseller_price ?? 0) > 0);
   const allowedPriceViews = [["normal", "Normal"], ["pro", "Pro Reseller"]] as const;
   const comparePrice = (pkg: Pkg) => priceView === "pro"
     ? (pkg.pro_reseller_price && pkg.pro_reseller_price > 0 ? pkg.pro_reseller_price : null)
@@ -592,7 +593,7 @@ function BuyDialog({ open, onOpenChange, product, tutorialUrl, packages, package
                     ) : null}
                   </div>
                 )}
-                {hasPk && <div className="space-y-2 rounded-xl border border-border p-3">
+                {hasPk && hasProPackages && <div className="space-y-2 rounded-xl border border-border p-3">
                   <button type="button" aria-expanded={priceListOpen} onClick={() => setPriceListOpen(v => !v)} className="flex w-full items-center justify-between gap-2 text-sm font-semibold text-primary">
                     <span>Compare Reseller Benefits</span><span>{priceListOpen ? "−" : "+"}</span>
                   </button>
@@ -600,7 +601,7 @@ function BuyDialog({ open, onOpenChange, product, tutorialUrl, packages, package
                     <div className="grid grid-cols-3 gap-1 rounded-lg bg-surface-2 p-1">
                       {allowedPriceViews.map(([key, label]) => <button key={key} type="button" aria-pressed={priceView === key} onClick={() => setPriceView(key)} className={`rounded-md px-1 py-2 text-[10px] font-semibold leading-tight sm:px-2 sm:text-[11px] ${priceView === key ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"}`}>{label}</button>)}
                     </div>
-                    {priceView && <div className="space-y-1.5">{packages.map(pkg => {
+                    {priceView && <div className="space-y-1.5">{packages.filter(pkg => priceView !== "pro" || Number(pkg.pro_reseller_price ?? 0) > 0).map(pkg => {
                       const shown = comparePrice(pkg);
                       const finalPrice = shown === null ? null : campaignPercent ? Math.round(shown * (100 - campaignPercent)) / 100 : shown;
                       return <div key={pkg.id} className="flex items-center justify-between gap-3 text-sm"><span className="min-w-0 truncate text-muted-foreground">{pkg.duration || pkg.name}</span><span className="shrink-0 font-semibold">{finalPrice === null ? <span className="text-xs text-muted-foreground">Not set</span> : money(finalPrice, cur)}</span></div>;
