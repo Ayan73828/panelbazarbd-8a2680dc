@@ -57,8 +57,8 @@ async function telegramPricingSettings(db: any): Promise<Record<string, string>>
 }
 function telegramEffectivePackagePrice(user: any, pkg: any, settings: Record<string, string>) {
   let price = Number(pkg.price ?? 0);
-  if (user?.is_pro_reseller) price = Number(pkg.pro_reseller_price ?? 0);
-  else if (user?.is_reseller) {
+  if (user?.is_pro_reseller && Number(pkg.pro_reseller_price ?? 0) > 0) price = Number(pkg.pro_reseller_price);
+  else if (user?.is_reseller && !user?.is_pro_reseller) {
     const discount = Math.min(50, Math.max(0, Number(user.reseller_discount_percent ?? 10)));
     price = roundTelegramMoney(price * (100 - discount) / 100);
   }
