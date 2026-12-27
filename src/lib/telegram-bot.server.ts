@@ -652,6 +652,19 @@ async function handleUpdateInternal(u: any) {
         const audioResponse = await fetch(`https://api.telegram.org/file/bot${token}/${filePath}`);
         if (!audioResponse.ok) throw new Error("VOICE_DOWNLOAD_FAILED");
         const audioBlob = await audioResponse.blob();
+        // Telegram voice notes are normally OGG/Opus; some runtimes expose the
+        // downloaded blob as application/octet-stream, which Gemini rejects.
+        const telegramMime = String(m.voice?.mime_type ?? "").toLowerCase();
+        const blobMime = String(audioBlob.type ?? "").toLowerCase();
+        const fileExtension = String(filePath).split(".").pop()?.toLowerCase() ?? "";
+        const extensionMime: Record<string, string> = {
+          ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/ogg",
+          mp3: "audio/mpeg", m4a: "audio/mp4", mp4: "audio/mp4",
+          wav: "audio/wav", webm: "audio/webm", amr: "audio/amr",
+        };
+        const audioMimeType = telegramMime.startsWith("audio/") ? telegramMime
+          : blobMime.startsWith("audio/") ? blobMime
+          : extensionMime[fileExtension] ?? "audio/ogg";
         const geminiKey = process.env["GEMINI_API_KEY"];
         if (!geminiKey) throw new Error("GEMINI_API_KEY_MISSING_FOR_VOICE");
         const audioBytes = new Uint8Array(await audioBlob.arrayBuffer());
@@ -665,7 +678,7 @@ async function handleUpdateInternal(u: any) {
           body: JSON.stringify({
             contents: [{ parts: [
               { text: "Transcribe this voice message accurately in the original spoken language (Bangla, English, Hindi, or mixed speech). Return only the transcription, without explanation or translation. Preserve names, product names, numbers, and IDs as spoken." },
-              { inlineData: { mimeType: audioBlob.type || "audio/ogg", data: audioBase64 } },
+              { inlineData: { mimeType: audioMimeType, data: audioBase64 } },
             ] }],
             generationConfig: { temperature: 0, maxOutputTokens: 1200 },
           }),
