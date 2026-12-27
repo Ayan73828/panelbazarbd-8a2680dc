@@ -465,11 +465,10 @@ async function handleUpdateInternal(u: any) {
     }
     if (st.state === "telegram_deposit_amount") {
       const amount = Number(text.replace(/[৳, ]/g, ""));
-      if (!Number.isFinite(amount) || amount < 1 || amount > 100000) {
-        return send(chatId, "সঠিক Amount লিখুন (৳১–৳১,০০,০০০)।");
+      if (!Number.isFinite(amount) || amount < 50 || amount > 100000) {
+        return send(chatId, "❌ সর্বনিম্ন Add Money ৳৫০। ৳৫০–৳১,০০,০০০ এর মধ্যে সঠিক Amount লিখুন।");
       }
-      await setState(chatId, "telegram_deposit_trx", { ...st.data, deposit_amount: Math.round(amount * 100) / 100 });
-      return send(chatId, `Amount: <b>${tk(amount)}</b>\n\nএখন আপনার Payment Transaction ID (TRX ID) লিখে পাঠান।\n\nবাতিল করতে /cancel লিখুন।`);
+      return continueTelegramDepositWithAmount(chatId, amount);
     }
     const trxId = text.trim().toUpperCase();
     if (!/^[A-Z0-9_-]{4,64}$/.test(trxId)) return send(chatId, "সঠিক Transaction ID লিখুন (৪–৬৪ অক্ষর)।");
@@ -486,7 +485,7 @@ async function handleUpdateInternal(u: any) {
     const method = String(st.data?.deposit_method ?? "");
     if (method !== "bkash" && method !== "nagad") return send(chatId, "Payment method যাচাই করা যায়নি। আবার Add Balance থেকে শুরু করুন।");
     const amount = Number(st.data?.deposit_amount);
-    if (!Number.isFinite(amount) || amount <= 0) return send(chatId, "Amount যাচাই করা যায়নি। আবার Add Balance থেকে শুরু করুন।");
+    if (!Number.isFinite(amount) || amount < 50 || amount > 100000) return send(chatId, "❌ সর্বনিম্ন Deposit ৳৫০। ৳৫০-এর কম হলে Payment Request বা Approval হবে না। আবার Add Balance থেকে শুরু করুন।");
     const { data: payment, error: insertError } = await db.from("payments").insert({
       user_id: targetUserId, amount, method, trx_id: trxId, status: "pending",
     }).select("id").single();
@@ -849,15 +848,45 @@ async function showFundAmounts(chatId: number, user: any, _method = "", messageI
     ] });
 }
 
+async function showTelegramDepositAmounts(chatId: number, user: any, method: "bkash" | "nagad", messageId?: number) {
+  const label = method === "bkash" ? "bKash" : "Nagad";
+  const amounts = [50, 100, 200, 300, 500, 1000, 1500, 2000, 2500, 3000, 4000, 5000];
+  const rows: any[] = [];
+  for (let i = 0; i < amounts.length; i += 3) {
+    rows.push(amounts.slice(i, i + 3).map((amount) => ({
+      text: "৳" + amount.toLocaleString("en-US"),
+      callback_data: `fundamount:${method}_${amount}`,
+    })));
+  }
+  rows.push([{ text: "✏️ Custom Amount", callback_data: `fundcustom:${method}` }]);
+  rows.push([{ text: "❌ Cancel", callback_data: "menu:fund" }]);
+  return screen(chatId, messageId,
+    `💳 <b>${label} Deposit</b>\n\nটাকা পাঠানোর নম্বর: <code>01956264913</code>\n\nকত টাকা জমা দিতে চান নির্বাচন করুন।\n<b>সর্বনিম্ন জমা ৳৫০</b>\n\n৳৫০-এর কম হলে Payment Approve হবে না।`,
+    { inline_keyboard: rows });
+}
+
 async function startManualTelegramDeposit(chatId: number, user: any, method: "bkash" | "nagad", messageId?: number) {
   await setState(chatId, "telegram_deposit_amount", {
     deposit_user_id: user.id,
     deposit_method: method,
     deposit_amount: null,
   });
-  const label = method === "bkash" ? "bKash" : "Nagad";
+  return showTelegramDepositAmounts(chatId, user, method, messageId);
+}
+
+async function continueTelegramDepositWithAmount(chatId: number, amount: number, messageId?: number) {
+  if (!Number.isFinite(amount) || amount < 50 || amount > 100000) {
+    return screen(chatId, messageId, "❌ সর্বনিম্ন Add Money ৳৫০। ৳৫০-এর কম Amount গ্রহণ বা Approve করা হবে না।");
+  }
+  const st = await getState(chatId);
+  const method = String(st.data?.deposit_method ?? "");
+  if (method !== "bkash" && method !== "nagad") {
+    return screen(chatId, messageId, "Payment method যাচাই করা যায়নি। আবার Add Balance থেকে শুরু করুন।");
+  }
+  const rounded = Math.round(amount * 100) / 100;
+  await setState(chatId, "telegram_deposit_trx", { ...st.data, deposit_amount: rounded });
   return screen(chatId, messageId,
-    `💳 <b>${label} Deposit</b>\n\nটাকা পাঠানোর নম্বর: <code>01956264913</code>\n\nএই নম্বরে Send Money করুন। তারপর কত টাকা পাঠিয়েছেন তা লিখুন।\n\nবাতিল করতে /cancel লিখুন।`);
+    `✅ Amount: <b>${tk(rounded)}</b>\n\nএখন আপনার Payment Transaction ID (TRX ID) লিখে পাঠান।\n\n⚠️ প্রতিটি TRX ID ইউনিক হতে হবে। একই TRX ID দিয়ে একাধিক Deposit Request করা যাবে না।\n\nবাতিল করতে /cancel লিখুন।`);
 }
 
 let telegramCatalogCache: { expiresAt: number; syncVersion: string; categories: any[]; products: any[] } | null = null;
@@ -1416,6 +1445,24 @@ async function handleCallback(cq: any) {
   if (kind === "fundmethod" && id) {
     if (id !== "bkash" && id !== "nagad") return screen(chatId, cq.message?.message_id, "সঠিক payment method নির্বাচন করুন।");
     return startManualTelegramDeposit(chatId, user, id, cq.message?.message_id);
+  }
+  if (kind === "fundamount" && id) {
+    const match = /^(bkash|nagad)_(\\d+(?:\\.\\d+)?)$/.exec(id);
+    if (!match) return screen(chatId, cq.message?.message_id, "সঠিক Amount নির্বাচন করুন।");
+    const st = await getState(chatId);
+    if (String(st.data?.deposit_user_id ?? "") !== String(user.id) || String(st.data?.deposit_method ?? "") !== match[1]) {
+      return screen(chatId, cq.message?.message_id, "Deposit session শেষ হয়েছে। আবার Add Balance থেকে শুরু করুন।");
+    }
+    return continueTelegramDepositWithAmount(chatId, Number(match[2]), cq.message?.message_id);
+  }
+  if (kind === "fundcustom" && id) {
+    if (id !== "bkash" && id !== "nagad") return screen(chatId, cq.message?.message_id, "সঠিক payment method নির্বাচন করুন।");
+    const st = await getState(chatId);
+    if (String(st.data?.deposit_user_id ?? "") !== String(user.id) || String(st.data?.deposit_method ?? "") !== id) {
+      return screen(chatId, cq.message?.message_id, "Deposit session শেষ হয়েছে। আবার Add Balance থেকে শুরু করুন।");
+    }
+    await setState(chatId, "telegram_deposit_amount", { ...st.data, deposit_amount: null });
+    return screen(chatId, cq.message?.message_id, "✏️ আপনার Custom Amount লিখুন। সর্বনিম্ন ৳৫০ এবং সর্বোচ্চ ৳১,০০,০০০। ৳৫০-এর কম হলে Approve হবে না।\n\nবাতিল করতে /cancel লিখুন।");
   }
   if (kind === "fundpay" && id) {
     return showFundAmounts(chatId, user, "", cq.message?.message_id);
