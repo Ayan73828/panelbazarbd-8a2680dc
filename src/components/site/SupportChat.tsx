@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Bot, CheckCircle2, MessageCircle, Paperclip, Send, UserRound, X } from "lucide-react";
+import { Bot, CheckCircle2, MessageCircle, Mic, Paperclip, Send, Square, UserRound, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useSettings } from "@/hooks/useSite";
 import { tgLink, waLink } from "@/lib/site";
 
-type ChatMessage = { from: "bot" | "user" | "agent"; text: string; id?: string };
+type ChatMessage = { from: "bot" | "user" | "agent"; text: string; id?: string; audioUrl?: string };
 type ChatMode = "chooser" | "ai" | "agent";
 type Flow = "issue" | "payment_details" | "expired_details" | "general_details" | "pending" | "done";
 const agents = ["রাকিব", "মিরাজ", "মীরা", "মাহি"];
@@ -66,6 +66,10 @@ export function SupportChat() {
   const [submittedAttachment, setSubmittedAttachment] = useState<File | null>(null);
   const attachmentInputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const voiceChunksRef = useRef<Blob[]>([]);
   const [agent] = useState(() => agents[Math.floor(Math.random() * agents.length)] || "রাকিব");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [aiLastUserTextAt, setAiLastUserTextAt] = useState<number | null>(null);
@@ -108,7 +112,7 @@ export function SupportChat() {
   useEffect(() => {
     if (!aiSessionLoadedRef.current || mode !== "ai" || messages.length === 0 || !aiLastUserTextAt) return;
     try {
-      localStorage.setItem(AI_SESSION_KEY, JSON.stringify({ messages, lastUserTextAt: aiLastUserTextAt, flow, pendingTicket, pendingDueAt }));
+      localStorage.setItem(AI_SESSION_KEY, JSON.stringify({ messages: messages.map(({ audioUrl: _audioUrl, ...message }) => message), lastUserTextAt: aiLastUserTextAt, flow, pendingTicket, pendingDueAt }));
     } catch {
       // Keep the chat usable when browser storage is unavailable.
     }
@@ -426,6 +430,74 @@ export function SupportChat() {
     setMessages([{ from: "bot", text: greeting(agent) }]);
   };
 
+  const generateVoiceReply = async (messageId: string, replyText: string) => {
+    try {
+      const response = await fetch("/api/public/support/voice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: replyText }),
+      });
+      const result = await response.json() as { ok?: boolean; audio?: string; mimeType?: string };
+      if (!response.ok || !result.audio) return;
+      const binary = atob(result.audio);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+      const audioUrl = URL.createObjectURL(new Blob([bytes], { type: result.mimeType || "audio/wav" }));
+      setMessages((current) => current.map((message) => message.id === messageId ? { ...message, audioUrl } : message));
+    } catch (error) {
+      console.error("Website AI voice reply unavailable", error);
+    }
+  };
+
+  const sendVoiceRecording = async (blob: Blob) => {
+    setTranscribing(true);
+    try {
+      const extension = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
+      const form = new FormData();
+      form.append("file", blob, "voice-message." + extension);
+      const response = await fetch("/api/public/support/transcribe", { method: "POST", body: form });
+      const result = await response.json() as { ok?: boolean; text?: string; error?: string };
+      if (!response.ok || !result.text?.trim()) {
+        setMessages((current) => [...current, { from: "bot", text: result.error || "ভয়েস মেসেজ বুঝতে পারিনি। আবার চেষ্টা করুন।" }]);
+        return;
+      }
+      await submitMessage(undefined, result.text.trim());
+    } catch {
+      setMessages((current) => [...current, { from: "bot", text: "ভয়েস মেসেজ পাঠানো যায়নি। Microphone permission ও internet connection পরীক্ষা করে আবার চেষ্টা করুন।" }]);
+    } finally {
+      setTranscribing(false);
+    }
+  };
+
+  const toggleVoiceRecording = async () => {
+    if (recording) {
+      recorderRef.current?.stop();
+      setRecording(false);
+      return;
+    }
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+        throw new Error("এই browser-এ voice recording সমর্থিত নয়।");
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"]
+        .find((type) => MediaRecorder.isTypeSupported(type));
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      voiceChunksRef.current = [];
+      recorder.ondataavailable = (event) => { if (event.data.size) voiceChunksRef.current.push(event.data); };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        const blob = new Blob(voiceChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        if (blob.size) void sendVoiceRecording(blob);
+      };
+      recorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+    } catch (error) {
+      setMessages((current) => [...current, { from: "bot", text: error instanceof Error ? error.message : "Microphone চালু করা যায়নি। Browser permission দিন।" }]);
+    }
+  };
+
   const resetChat = () => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
     setMode("chooser");
@@ -441,9 +513,9 @@ export function SupportChat() {
     setBusy(false);
   };
 
-  const submitMessage = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const value = text.trim() || (attachment ? "আমি সমস্যার একটি ছবি/স্ক্রিনশট সংযুক্ত করেছি। ছবিটি দেখে সাহায্য করুন।" : "");
+  const submitMessage = async (event?: FormEvent<HTMLFormElement>, forcedText?: string) => {
+    event?.preventDefault();
+    const value = forcedText?.trim() || text.trim() || (attachment ? "আমি সমস্যার একটি ছবি/স্ক্রিনশট সংযুক্ত করেছি। ছবিটি দেখে সাহায্য করুন।" : "");
     if (!value || busy || flow === "done") return;
     // Prime audio during the user's tap so iOS Safari can play the later reply chime.
     primeReplySound();
@@ -520,8 +592,10 @@ export function SupportChat() {
       // Never create a ticket merely because a reply mentions a waiting period.
       const ticketFlowRequested = Boolean(result.readyForTicket);
       if (!ticketFlowRequested) {
-        setMessages((current) => [...current, { from: "bot", text: result.reply! }]);
+        const replyId = "ai-reply-" + Date.now();
+        setMessages((current) => [...current, { from: "bot", id: replyId, text: result.reply! }]);
         playPremiumReplySound();
+        void generateVoiceReply(replyId, result.reply!);
       }
       if (ticketFlowRequested) {
         if (!user?.id) {
@@ -622,9 +696,11 @@ export function SupportChat() {
         </> : <>
           <div className="flex-1 space-y-3 overflow-y-auto p-3" aria-live="polite">
             <div className="rounded-lg bg-muted/70 px-3 py-2 text-[11px] text-muted-foreground">আপনি AI Support Assistant-এর সঙ্গে কথা বলছেন।</div>
-            {messages.map((message, index) => <div key={index} className={`flex ${message.from === "user" ? "justify-end" : "justify-start"}`}><p className={`max-w-[88%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${message.from === "user" ? "rounded-br-sm bg-primary text-primary-foreground" : "rounded-bl-sm bg-muted text-foreground"}`}>{message.text}</p></div>)}
-            {busy && <div className="flex justify-start" role="status" aria-label="AI is typing"><div className="flex items-center gap-1.5 rounded-2xl rounded-bl-sm bg-muted px-4 py-3 text-muted-foreground"><span className="sr-only">উত্তর তৈরি হচ্ছে</span><span className="h-2 w-2 animate-bounce rounded-full bg-current [animation-delay:-0.3s]" /><span className="h-2 w-2 animate-bounce rounded-full bg-current [animation-delay:-0.15s]" /><span className="h-2 w-2 animate-bounce rounded-full bg-current" /></div></div>}<div ref={bottomRef} />
+            {messages.map((message, index) => <div key={message.id || index} className={`flex ${message.from === "user" ? "justify-end" : "justify-start"}`}><div className={`max-w-[88%] space-y-2 rounded-2xl px-3 py-2 text-sm ${message.from === "user" ? "rounded-br-sm bg-primary text-primary-foreground" : "rounded-bl-sm bg-muted text-foreground"}`}><p className="whitespace-pre-wrap break-words">{message.text}</p>{message.audioUrl && <audio controls preload="none" src={message.audioUrl} className="h-9 w-full max-w-[240px]" aria-label="AI voice reply" />}</div></div>)}
+            {(busy || transcribing) && <div className="flex justify-start" role="status" aria-label={transcribing ? "Transcribing voice" : "AI is typing"}><div className="flex items-center gap-1.5 rounded-2xl rounded-bl-sm bg-muted px-4 py-3 text-muted-foreground"><span className="sr-only">{transcribing ? "ভয়েস বোঝা হচ্ছে" : "উত্তর তৈরি হচ্ছে"}</span><span className="h-2 w-2 animate-bounce rounded-full bg-current [animation-delay:-0.3s]" /><span className="h-2 w-2 animate-bounce rounded-full bg-current [animation-delay:-0.15s]" /><span className="h-2 w-2 animate-bounce rounded-full bg-current" /></div></div>}<div ref={bottomRef} />
           </div>
+          {recording && <div className="border-t border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-600 animate-pulse">● ভয়েস রেকর্ড হচ্ছে — বন্ধ করতে মাইক্রোফোন বাটনে চাপ দিন</div>}
+          {transcribing && <div className="border-t border-border px-3 py-2 text-xs text-muted-foreground animate-pulse">আপনার ভয়েস বুঝে নেওয়া হচ্ছে…</div>}
           {flow === "done" ? <div className="space-y-2 border-t border-border p-3">
              <div className="flex items-center gap-2 text-sm"><CheckCircle2 className="h-4 w-4" /> কথোপকথন সম্পন্ন</div>
              <button type="button" onClick={resetChat} className="w-full rounded-lg border border-border px-3 py-2 text-sm font-semibold">Back to Support options</button>
@@ -642,9 +718,10 @@ export function SupportChat() {
                  setAttachment(file);
                  event.target.value = "";
                }} />
-               <button type="button" onClick={() => attachmentInputRef.current?.click()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-input hover:bg-muted" aria-label="Choose a photo"><Paperclip className="h-4 w-4" /></button>
+               <button type="button" onClick={() => attachmentInputRef.current?.click()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-input hover:bg-muted" aria-label="Choose a screenshot"><Paperclip className="h-4 w-4" /></button>
+               <button type="button" onClick={() => void toggleVoiceRecording()} disabled={busy || transcribing} className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition ${recording ? "border-red-500 bg-red-500 text-white animate-pulse" : "border-input hover:bg-muted"}`} aria-label={recording ? "Stop voice recording" : "Record a voice message"}>{recording ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-4 w-4" />}</button>
                <input value={text} onChange={(event) => setText(event.target.value)} placeholder={flow === "pending" ? "সমস্যার সমাধান হয়েছে বা আরও তথ্য লিখুন…" : "আপনার মেসেজ লিখুন…"} maxLength={2000} className="min-w-0 flex-1 rounded-full border border-input bg-background px-4 py-2.5 text-base outline-none focus:ring-2 focus:ring-primary" aria-label="Your message" />
-               <button type="submit" disabled={(!text.trim() && !attachment) || busy} aria-label="Send message" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-50"><Send className="h-4 w-4" /></button>
+               <button type="submit" disabled={(!text.trim() && !attachment) || busy || transcribing || recording} aria-label="Send message" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-50"><Send className="h-4 w-4" /></button>
              </div>
            </form>}
           {flow !== "pending" && <button type="button" onClick={resetChat} className="border-t border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground">← Support options</button>}
