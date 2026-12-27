@@ -1731,7 +1731,6 @@ async function handleCallback(cq: any) {
       const price = telegramEffectivePackagePrice(user, pkg, pricing);
       return [{ text: `🛒 ${pkg.name} · ${price > 0 ? dualMoney(price) : "Price not set"}`, style: "success", callback_data: `k:${pkg.id}` }];
     });
-    if (tutorialUrl) rows.push([{ text: "📖 Setup Tutorial", url: tutorialUrl }]);
     rows.push([premiumButton({ text: "⬅️ Back to Shop", callback_data: "menu:products" }, "primary")]);
     rows.push([premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]);
     return screen(chatId, cq.message?.message_id, `<b>${esc(p?.name)}</b>\n${esc(p?.short_description ?? "")}\n\nDuration / Validity বেছে নিন:`, { inline_keyboard: rows });
@@ -1750,7 +1749,9 @@ async function handleCallback(cq: any) {
     if (!purchaseOff) {
       rows.push([premiumButton({ text: "✅ Buy Now", callback_data: `b:${k.id}` }, "success")]);
     }
+    rows.push([premiumButton({ text: "🎟️ Apply Coupon", callback_data: `couponapply:${k.id}` }, "primary")]);
     rows.push([premiumButton({ text: "⬅️ Back to Product", callback_data: `p:${productId}` }, "primary")]);
+    rows.push([premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]);
     const priceText = `দাম: <b>${basePrice > 0 ? dualMoney(basePrice) : "Price not set"}</b>`;
     const purchaseNotice = purchaseOff ? "\n\n🛑 <b>Purchase সাময়িকভাবে বন্ধ আছে।</b> Add Money/Deposit করা যাবে, কিন্তু এখন Buy Now করা যাবে না।" : "";
     return screen(chatId, cq.message?.message_id, `কিনবেন?\n<b>${esc(k.products?.name)} — ${esc(k.name)}</b>\n${priceText}\nব্যালেন্স: ${tk(user.balance)}${purchaseNotice}`, { inline_keyboard: rows });
@@ -1763,10 +1764,8 @@ async function handleCallback(cq: any) {
     const couponCode = checkoutState.state === "telegram_coupon_applied"
       && checkoutState.data?.user_id === user.id && checkoutState.data?.package_id === id
       ? String(checkoutState.data?.coupon_code ?? "") : "";
-    const tutorialUrl = safeTelegramUrl((pkg as any).products?.setup_tutorial_url) || "https://t.me/ranagamingshop2907";
-    const setupButtons = [[{ text: "📖 Setup Tutorial", url: tutorialUrl }]];
     const useSupplierApi = true;
-    const orderSuccessKeyboard = { inline_keyboard: [...setupButtons, ...MENU.inline_keyboard] };
+    const orderSuccessKeyboard = { inline_keyboard: MENU.inline_keyboard };
     if (useSupplierApi) {
       const { data: freshProfile, error: balanceReadError } = await db.from("profiles").select("balance").eq("id", user.id).maybeSingle();
       if (balanceReadError || !freshProfile) {
@@ -1790,10 +1789,7 @@ async function handleCallback(cq: any) {
         await notifyOwner(`🛒 Telegram auto-delivery\nUser: <b>${esc(user.username || user.email)}</b>\n${esc(result.product_name || pkg.name)}\n${tk(Number(result.total ?? pkg.price))} · Order #${String(result.order_id).slice(0, 8)}`);
         const keys = Array.isArray(result.keys) ? result.keys : [];
         const successKeyboard = {
-          inline_keyboard: [
-            [{ text: "📖 Setup Tutorial", url: tutorialUrl }],
-            [{ text: "🏠 Main Menu", callback_data: "menu:home" }],
-          ],
+          inline_keyboard: [[{ text: "🏠 Main Menu", callback_data: "menu:home" }]],
         };
         const orderMessage = await send(chatId, `✅ <b>অর্ডার সফল!</b>\n━━━━━━━━━━━━━━━━━━\n📦 ${esc(result.product_name || pkg.name)}\n\n🔑 <b>আপনার Key</b>\n<code>${esc(keys.join("\n"))}</code>\n\n🧾 Order #${String(result.order_id).slice(0, 8)}\n\nএই Key মেসেজটি আলাদা করে রাখা হয়েছে—পরেরবার /start দিলেও এটি মুছে যাবে না।`, successKeyboard, false);
         const orderMessageId = orderMessage?.result?.message_id;
