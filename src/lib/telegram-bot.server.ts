@@ -776,13 +776,52 @@ async function handleUpdateInternal(u: any) {
       const safeAnswer = answer.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       const answerText = (m.voice ? "🎙️ <i>" + esc(prompt.slice(0, 700)) + "</i>\n\n" : "") + safeAnswer;
       const normalizedPrompt = normalizeTelegramCatalogName(prompt);
-      const purchaseIntent = /\b(buy|order|purchase|get|take)\b/i.test(prompt) || /নিব|কিনব|কিনতে চাই|নিতে চাই|অর্ডার করব|কিনে দাও/.test(prompt);
-      const matchedProduct = purchaseIntent ? (catalogProducts ?? []).find((product: any) => {
-        const normalizedName = normalizeTelegramCatalogName(product.name);
-        return normalizedName.length >= 5 && (normalizedPrompt.includes(normalizedName) || normalizedPrompt.includes(normalizedName.slice(0, Math.min(7, normalizedName.length))));
-      }) : null;
+      const normalizedAiAnswer = normalizeTelegramCatalogName(answer);
+      const purchaseSearchText = normalizedPrompt + normalizedAiAnswer;
+      const purchaseIntent = /\b(buy|order|purchase|get|take|want|need)\b/i.test(prompt) || /নিব|কিনব|কিনতে চাই|নিতে চাই|অর্ডার করব|কিনে দাও|নিতে চাচ্ছি|কিনতে চাচ্ছি/.test(prompt);
+      const productScores = (catalogProducts ?? []).map((product: any) => {
+        const name = normalizeTelegramCatalogName(product.name);
+        if (name.length < 5) return { product, score: 0 };
+        if (purchaseSearchText.includes(name)) return { product, score: 100 + name.length };
+        const prefix = name.slice(0, Math.min(7, name.length));
+        if (prefix.length >= 6 && purchaseSearchText.includes(prefix)) return { product, score: 70 + prefix.length };
+        const tokens = String(product.name ?? "").toUpperCase().split(/[^A-Z0-9]+/).filter((token: string) => token.length >= 3);
+        const matchedTokens = tokens.filter((token: string) => purchaseSearchText.includes(token));
+        return { product, score: matchedTokens.length ? 20 + matchedTokens.reduce((sum: number, token: string) => sum + token.length, 0) : 0 };
+      }).sort((a: any, b: any) => b.score - a.score);
+      const matchedProduct = purchaseIntent && productScores[0]?.score > 0
+        && (productScores.length === 1 || productScores[0].score > productScores[1].score)
+        ? productScores[0].product : null;
+      const digitNormalizedPrompt = prompt
+        .replace(/[০-৯]/g, (digit: string) => String("০১২৩৪৫৬৭৮৯".indexOf(digit)));
+      const durationSource = digitNormalizedPrompt + " " + answer;
+      const numberWords: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, ek: 1, dui: 2, duiTa: 2, tin: 3, teen: 3, char: 4, pach: 5, panch: 5, choy: 6, sat: 7, at: 8, noy: 9, dosh: 10, এক: 1, দুই: 2, তিন: 3, চার: 4, পাঁচ: 5, ছয়: 6, সাত: 7, আট: 8, নয়: 9, দশ: 10 };
+      const durationMatch = durationSource.match(/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|ek|dui|tin|teen|char|pach|panch|choy|sat|at|noy|dosh)\s*(?:-?\s*)(day|days|d|din|diner|days?\b|দিন|দিনের|দিনেরটা|hour|hours|hr|hrs|ঘণ্টা|ঘন্টা)\b?/i)
+        || durationSource.match(/(এক|দুই|তিন|চার|পাঁচ|ছয়|সাত|আট|নয়|দশ)\s*(দিন|দিনের|দিনেরটা)/);
+      let requestedDurationDays = 0;
+      if (durationMatch) {
+        const rawNumber = durationMatch[1];
+        requestedDurationDays = Number(rawNumber) || numberWords[rawNumber] || 0;
+        const unit = String(durationMatch[2] ?? "").toLowerCase();
+        if (requestedDurationDays && /hour|hr|ঘণ্টা|ঘন্টা/.test(unit)) requestedDurationDays = requestedDurationDays / 24;
+      }
+      const matchedPackage = matchedProduct && requestedDurationDays > 0
+        ? (packagesByProduct.get(String(matchedProduct.id)) ?? []).find((pkg: any) => {
+            const packageName = normalizeTelegramCatalogName(pkg.name);
+            const hours = Math.round(requestedDurationDays * 24);
+            return packageName.includes(String(requestedDurationDays) + "DAY")
+              || packageName.includes(String(requestedDurationDays) + "D")
+              || packageName.includes(String(hours) + "H")
+              || packageName.includes(String(hours) + "HR")
+              || packageName.includes(String(hours) + "HOUR");
+          })
+        : null;
       const replyRows: any[] = [];
-      if (matchedProduct) replyRows.push([premiumButton({ text: "এখান থেকে " + String(matchedProduct.name).slice(0, 45) + " নিন", callback_data: "p:" + matchedProduct.id }, "success")]);
+      if (matchedPackage) {
+        replyRows.push([premiumButton({ text: "Buy Now", callback_data: "aik:" + matchedPackage.id }, "success")]);
+      } else if (matchedProduct) {
+        replyRows.push([premiumButton({ text: "প্যাকেজ বেছে নিন", callback_data: "p:" + matchedProduct.id }, "success")]);
+      }
       replyRows.push([premiumButton({ text: "Main Menu", callback_data: "menu:home" }, "primary")]);
       if (thinkingTimer) { clearInterval(thinkingTimer); thinkingTimer = undefined; }
       if (typeof thinkingMessageId === "number") {
@@ -1913,6 +1952,21 @@ async function handleCallback(cq: any) {
     return showFundAmounts(chatId, user, "", cq.message?.message_id);
   }
     if (kind === "cat" && id) return showCategoryProducts(chatId, id, cq.message?.message_id);
+  if (kind === "aik" && id) {
+    const [{ data: pkg }, pricing, purchaseOff] = await Promise.all([
+      db.from("product_packages").select("id,product_id,name,price,pro_reseller_price,products(name)").eq("id", id).eq("is_active", true).maybeSingle(),
+      telegramPricingSettings(db),
+      getPurchaseOffMode(),
+    ]);
+    if (!pkg) return screen(chatId, cq.message?.message_id, "এই প্যাকেজটি এখন পাওয়া যাচ্ছে না।", { inline_keyboard: [[premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
+    const price = telegramEffectivePackagePrice(user, pkg, pricing);
+    const productName = (pkg as any).products?.name ?? "Product";
+    if (purchaseOff) return screen(chatId, cq.message?.message_id, `🛑 <b>Purchase সাময়িকভাবে বন্ধ আছে।</b>\n\n<b>${esc(productName)} — ${esc(pkg.name)}</b>\nদাম: <b>${price > 0 ? dualMoney(price) : "Price not set"}</b>`, { inline_keyboard: [[premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
+    if (price <= 0) return screen(chatId, cq.message?.message_id, `এই প্যাকেজের দাম এখনো সেট করা নেই।\n\n<b>${esc(productName)} — ${esc(pkg.name)}</b>`, { inline_keyboard: [[premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
+    return screen(chatId, cq.message?.message_id, `<b>${esc(productName)} — ${esc(pkg.name)}</b>\nদাম: <b>${dualMoney(price)}</b>\nব্যালেন্স: <b>${tk(Number(user.balance ?? 0))}</b>\n\nকেনাকাটা চালিয়ে যেতে Buy Now চাপুন।`, {
+      inline_keyboard: [[premiumButton({ text: "Buy Now", callback_data: "b:" + pkg.id }, "success")]],
+    });
+  }
   if (kind === "p" && id) {
     const [{ data: p }, { data: pk }, { data: stock }, pricing] = await Promise.all([
       db.from("products").select("name,short_description,provider_name,provider_status,category_id,setup_tutorial_url").eq("id", id).maybeSingle(),
