@@ -801,7 +801,7 @@ async function handleUpdateInternal(u: any) {
       let requestedDurationDays = 0;
       if (durationMatch) {
         const rawNumber = durationMatch[1];
-        requestedDurationDays = Number(rawNumber) || numberWords[rawNumber] || 0;
+        requestedDurationDays = Number(rawNumber) || numberWords[String(rawNumber).toLowerCase()] || 0;
         const unit = String(durationMatch[2] ?? "").toLowerCase();
         if (requestedDurationDays && /hour|hr|ঘণ্টা|ঘন্টা/.test(unit)) requestedDurationDays = requestedDurationDays / 24;
       }
