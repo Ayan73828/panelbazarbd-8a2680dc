@@ -101,6 +101,7 @@ export function AddFund({ initialAmount, indianPaymentLink }: { initialAmount?: 
             <p className="mt-1 text-xs text-muted-foreground">Approved হলেই সঙ্গে সঙ্গে লক উঠে যাবে।</p>
           </div>
           <div className="mt-4 flex items-center justify-center gap-2 text-xs text-muted-foreground"><span className="h-2 w-2 animate-pulse rounded-full bg-amber-500" /> Live status checking</div>
+          <Button asChild className="mt-5 w-full"><a href="/products">← Back to Shop</a></Button>
         </> : <>
           <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
           <h3 className="mt-3 text-xl font-bold">{pending.status === "completed" || pending.status === "approved" ? "Payment Approved!" : "Payment Request Updated"}</h3>
