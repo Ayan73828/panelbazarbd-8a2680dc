@@ -144,7 +144,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
         return;
       }
       const completed = (orders.data as any[]).find((order) => order.status === "completed" && previous[order.id] && previous[order.id] !== "completed");
-      const recentlyCompleted = !raw ? (orders.data as any[]).find((order) => order.status === "completed" && Date.now() - new Date(order.updated_at ?? order.created_at).getTime() < 2 * 60 * 60 * 1000) : null;
+      const recentlyCompleted = (orders.data as any[]).find((order) => order.status === "completed" && previous[order.id] !== "completed" && Date.now() - new Date(order.updated_at ?? order.created_at).getTime() < 2 * 60 * 60 * 1000);
       const newlyCompleted = completed ?? recentlyCompleted;
       if (newlyCompleted) {
         setCelebration((active) => active ?? {
