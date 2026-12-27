@@ -650,7 +650,29 @@ async function handleUpdateInternal(u: any) {
       }
       if (!prompt || prompt.length > 6000) return send(chatId, "একবারে সর্বোচ্চ ৬,০০০ অক্ষরের মেসেজ পাঠান।");
       const history = Array.isArray(st.data?.ai_history) ? st.data.ai_history.slice(-10) : [];
-      const systemPrompt = "You are Panel Bazar BD's helpful Telegram AI assistant. For EVERY reply, provide two clearly separated sections in this exact order: English first, then Bangla translation. Use plain-text headings exactly '🇬🇧 ENGLISH' and '🇧🇩 বাংলা'. Keep both sections concise, natural, accurate, and equivalent in meaning. Preserve product names, numbers, prices, and technical terms. You may answer general questions and Panel Bazar questions. Never invent order, payment, account, balance, stock, or live product data; for private account/order issues, direct the user to My Order or Support. Do not claim to have performed actions.";
+      const db = await admin();
+      const [{ data: catalogProducts, error: catalogProductsError }, pricing] = await Promise.all([
+        db.from("products").select("id,name,short_description,category_id").eq("is_active", true).order("sort_order").limit(150),
+        telegramPricingSettings(db),
+      ]);
+      if (catalogProductsError) throw catalogProductsError;
+      const productIds = (catalogProducts ?? []).map((p: any) => String(p.id));
+      let catalogPackages: any[] = [];
+      if (productIds.length) {
+        const { data, error } = await db.from("product_packages").select("id,product_id,name,price,pro_reseller_price,is_active").in("product_id", productIds).eq("is_active", true).order("sort_order").limit(500);
+        if (error) throw error;
+        catalogPackages = data ?? [];
+      }
+      const packagesByProduct = new Map<string, any[]>();
+      for (const pkg of catalogPackages) { const list = packagesByProduct.get(String(pkg.product_id)) ?? []; list.push(pkg); packagesByProduct.set(String(pkg.product_id), list); }
+      const websiteCatalogContext = (catalogProducts ?? []).map((p: any) => {
+        const packages = packagesByProduct.get(String(p.id)) ?? [];
+        const packageText = packages.map((pkg: any) => { const price = telegramEffectivePackagePrice(user, pkg, pricing); return pkg.name + ": " + (price > 0 ? tk(price) : "Price not set"); }).join("; ");
+        return p.name + (p.short_description ? " — " + p.short_description : "") + (packageText ? " | Packages: " + packageText : " | No active package currently listed");
+      }).join("\n");
+      const isBangla = /[\u0980-\u09FF]/.test(prompt);
+      const languageInstruction = isBangla ? "Reply ONLY in natural Bangla. Do not add an English translation." : "Reply ONLY in natural English. Do not add a Bangla translation.";
+      const systemPrompt = "You are the helpful Panel Bazar BD Telegram assistant. " + languageInstruction + "\nUse the live website catalog below as the source of truth for product names, package names, and displayed prices. If a product or package is not present, say you cannot verify it and guide the user to Shop Now or Support. Never invent stock, delivery time, account balance, order status, or payment status. For private account/order issues, direct the user to My Order or Support. Do not claim to have performed actions.\nLIVE WEBSITE PRODUCT CATALOG (active products and packages; prices adjusted for this Telegram user):\n" + (websiteCatalogContext || "No active products were returned by the website database.");
       const historyMessages = history.map((item: any) => ({
         role: item?.role === "model" ? "assistant" : "user",
         content: Array.isArray(item?.parts) ? item.parts.map((part: any) => String(part?.text ?? "")).join("") : String(item?.content ?? ""),
