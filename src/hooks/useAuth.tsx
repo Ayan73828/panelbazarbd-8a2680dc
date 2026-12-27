@@ -10,6 +10,7 @@ export type Profile = {
   username: string | null;
   email: string | null;
   phone: string | null;
+  referral_code?: string | null;
   balance: number;
   is_active: boolean;
   is_reseller: boolean;
