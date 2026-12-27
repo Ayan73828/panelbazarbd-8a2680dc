@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { ArrowUpRight, AtSign, CheckCircle2, Mail, Phone, Save, ShieldCheck, Sparkles, UserRound } from "lucide-react";
+import { ArrowUpRight, AtSign, Camera, CheckCircle2, Mail, Phone, Save, ShieldCheck, Sparkles, UserRound, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/site/SiteLayout";
 import { errMsg } from "@/components/site/Confirm";
 import { Button } from "@/components/ui/button";
@@ -25,8 +25,14 @@ function ProfilePage() {
   const { profile, refresh } = useAuth();
   const [form, setForm] = useState({ name: "", username: "", phone: "" });
   const [saving, setSaving] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (profile) setForm({ name: profile.name ?? "", username: profile.username ?? "", phone: profile.phone ?? "" });
+    if (profile) {
+      setForm({ name: profile.name ?? "", username: profile.username ?? "", phone: profile.phone ?? "" });
+      setAvatarUrl((profile as typeof profile & { avatar_url?: string | null }).avatar_url ?? null);
+    }
   }, [profile]);
 
   async function save(e: React.FormEvent) {
@@ -39,6 +45,72 @@ function ProfilePage() {
     if (error) { toast.error(error.code === "23505" ? "Username is already taken" : errMsg(error)); return; }
     toast.success("Profile updated");
     refresh();
+  }
+
+  function previousAvatarPath(url: string | null) {
+    if (!url) return null;
+    const marker = "/storage/v1/object/public/avatars/";
+    const index = url.indexOf(marker);
+    if (index < 0) return null;
+    const path = decodeURIComponent(url.slice(index + marker.length).split("?")[0] ?? "");
+    return path.startsWith(`${profile?.id}/`) ? path : null;
+  }
+
+  async function uploadAvatar(file: File | undefined) {
+    if (!file || !profile) return;
+    const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    if (!allowed.includes(file.type)) { toast.error("Choose a JPG, PNG, WEBP or GIF image."); return; }
+    if (file.size > 3 * 1024 * 1024) { toast.error("Profile photo must be 3 MB or smaller."); return; }
+    setUploadingAvatar(true);
+    const oldPath = previousAvatarPath(avatarUrl);
+    const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : file.type === "image/gif" ? "gif" : "jpg";
+    const path = `${profile.id}/${crypto.randomUUID()}.${extension}`;
+    try {
+      const { data, error } = await supabase.storage.from("avatars").upload(path, file, {
+        contentType: file.type,
+        cacheControl: "31536000",
+        upsert: false,
+      });
+      if (error) throw error;
+      const publicUrl = supabase.storage.from("avatars").getPublicUrl(data.path).data.publicUrl;
+      const { error: updateError } = await (supabase.from("profiles") as any)
+        .update({ avatar_url: publicUrl })
+        .eq("id", profile.id);
+      if (updateError) {
+        await supabase.storage.from("avatars").remove([data.path]);
+        throw updateError;
+      }
+      setAvatarUrl(publicUrl);
+      if (oldPath && oldPath !== data.path) {
+        await supabase.storage.from("avatars").remove([oldPath]);
+      }
+      await refresh();
+      toast.success("Profile photo updated.");
+    } catch (error) {
+      toast.error(errMsg(error));
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
+
+  async function removeAvatar() {
+    if (!profile || !avatarUrl) return;
+    setUploadingAvatar(true);
+    const oldPath = previousAvatarPath(avatarUrl);
+    try {
+      const { error } = await (supabase.from("profiles") as any)
+        .update({ avatar_url: null })
+        .eq("id", profile.id);
+      if (error) throw error;
+      setAvatarUrl(null);
+      if (oldPath) await supabase.storage.from("avatars").remove([oldPath]);
+      await refresh();
+      toast.success("Profile photo removed.");
+    } catch (error) {
+      toast.error(errMsg(error));
+    } finally {
+      setUploadingAvatar(false);
+    }
   }
 
   const initials = (form.name || profile?.email || "U").trim().slice(0, 1).toUpperCase();
@@ -56,7 +128,7 @@ function ProfilePage() {
             <div className="relative flex h-20 w-20 items-center justify-center rounded-full border-4 border-background bg-gradient-to-br from-primary to-primary/60 text-3xl font-black text-primary-foreground shadow-xl">
               {initials}
             </div>
-            <span className="absolute bottom-0 right-0 flex h-6 w-6 items-center justify-center rounded-full border-2 border-background bg-emerald-500 text-white"><CheckCircle2 className="h-3.5 w-3.5" /></span>
+            <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={uploadingAvatar} aria-label="Change profile photo" className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-background bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-110 disabled:opacity-60"><Camera className="h-3.5 w-3.5" /></button>
           </div>
           <div className="min-w-0 flex-1 text-center sm:text-left">
             <div className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
@@ -69,7 +141,7 @@ function ProfilePage() {
               {form.username && <span className="inline-flex items-center gap-1.5 rounded-full bg-background/80 px-3 py-1.5 text-xs font-semibold text-muted-foreground shadow-sm"><AtSign className="h-3.5 w-3.5" /> {form.username}</span>}
             </div>
           </div>
-          <div className="hidden shrink-0 rounded-2xl border border-primary/15 bg-background/70 p-3 text-primary sm:block"><UserRound className="h-7 w-7" /></div>
+          <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 sm:flex-col"><Button type="button" variant="outline" size="sm" disabled={uploadingAvatar} onClick={() => avatarInputRef.current?.click()} className="rounded-xl bg-background/80"><Camera className="mr-2 h-4 w-4" />{uploadingAvatar ? "Uploading…" : "Change photo"}</Button>{avatarUrl && <Button type="button" variant="ghost" size="sm" disabled={uploadingAvatar} onClick={() => void removeAvatar()} className="rounded-xl text-muted-foreground"><Trash2 className="mr-2 h-4 w-4" />Remove</Button>}<input ref={avatarInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={(e) => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ""; void uploadAvatar(file); }} /><div className="hidden rounded-2xl border border-primary/15 bg-background/70 p-3 text-primary sm:block"><UserRound className="h-7 w-7" /></div></div>
         </div>
       </section>
 
