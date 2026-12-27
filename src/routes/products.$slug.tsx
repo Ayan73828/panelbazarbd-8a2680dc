@@ -491,6 +491,7 @@ function BuyDialog({ open, onOpenChange, product, tutorialUrl, packages, package
     }
 
     playMoneyDeduct();
+    try { sessionStorage.setItem("panelbazarbd_skip_order_celebration", "true"); } catch {}
     setPurchaseSuccess({ count: done, total, orderId });
     close(false);
   }
