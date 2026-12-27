@@ -245,7 +245,7 @@ function ProductDetail() {
                 {maintenance ? <Button size="lg" className="h-12 w-full rounded-full" disabled>Maintenance</Button> : <Button size="lg" className="h-12 w-full rounded-full" onClick={() => setOpen(true)}>
                   <ShoppingCart className="mr-2 h-4 w-4" /> Buy Now
                 </Button>}
-                {p.setup_tutorial_url && <a href={/^https?:\/\//i.test(p.setup_tutorial_url) ? p.setup_tutorial_url : `https://${p.setup_tutorial_url}`} target="_blank" rel="noreferrer" className="flex w-full items-center justify-center gap-1 rounded-lg border border-primary/20 bg-primary/5 py-2 text-xs font-semibold text-primary">📖 Setup Tutorial <ExternalLink className="h-3 w-3" /></a>}
+                {p.setup_tutorial_url && <a href={/^https?:\/\//i.test(p.setup_tutorial_url) ? p.setup_tutorial_url : `https://${p.setup_tutorial_url}`} target="_blank" rel="noreferrer" className="flex w-full items-center justify-center gap-1 rounded-lg border border-primary/20 bg-primary/5 py-2 text-xs font-semibold text-primary">📖 Setup Details <ExternalLink className="h-3 w-3" /></a>}
               </>
             )}
             {p.features?.length > 0 && (
@@ -668,7 +668,7 @@ function BuyDialog({ open, onOpenChange, product, tutorialUrl, packages, package
             )}
           </DialogFooter>
         )}
-        {tutorialUrl && <a href={/^https?:\/\//i.test(tutorialUrl) ? tutorialUrl : `https://${tutorialUrl}`} target="_blank" rel="noreferrer" className="flex w-full items-center justify-center gap-1 rounded-lg border border-primary/25 bg-primary/5 py-2.5 text-xs font-semibold text-primary">📖 Setup Tutorial <ExternalLink className="h-3 w-3" /></a>}
+        {tutorialUrl && <a href={/^https?:\/\//i.test(tutorialUrl) ? tutorialUrl : `https://${tutorialUrl}`} target="_blank" rel="noreferrer" className="flex w-full items-center justify-center gap-1 rounded-lg border border-primary/25 bg-primary/5 py-2.5 text-xs font-semibold text-primary">📖 Setup Details <ExternalLink className="h-3 w-3" /></a>}
       </DialogContent>
     </Dialog>
     <Dialog open={minDepositOpen} onOpenChange={setMinDepositOpen}>
