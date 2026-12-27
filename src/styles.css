@@ -290,3 +290,45 @@ html:not(.brand-theme-ready) body {
 @media (prefers-reduced-motion: reduce) {
   .winter-orb, .winter-snow { animation: none; }
 }
+
+
+/* Subtle motion system for the storefront product catalogue */
+@keyframes product-card-arrive {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes status-online-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, .55); opacity: 1; }
+  50% { box-shadow: 0 0 0 5px rgba(52, 211, 153, 0); opacity: .78; }
+}
+@keyframes status-maintenance-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(248, 113, 113, .58); opacity: 1; }
+  50% { box-shadow: 0 0 0 5px rgba(248, 113, 113, 0); opacity: .72; }
+}
+.product-card-enter {
+  animation: product-card-arrive .48s cubic-bezier(.2,.75,.25,1) both;
+}
+.status-badge {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  letter-spacing: .01em;
+}
+.status-dot {
+  display: inline-block;
+  width: .42rem;
+  height: .42rem;
+  flex: 0 0 .42rem;
+  border-radius: 9999px;
+}
+.status-dot-online {
+  background: #d1fae5;
+  animation: status-online-pulse 1.8s ease-out infinite;
+}
+.status-dot-maintenance {
+  background: #fee2e2;
+  animation: status-maintenance-pulse 1.35s ease-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .product-card-enter { animation: none; }
+  .status-dot-online, .status-dot-maintenance { animation: none; }
+}
