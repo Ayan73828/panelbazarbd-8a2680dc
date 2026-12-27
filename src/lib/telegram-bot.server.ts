@@ -659,7 +659,7 @@ async function handleUpdateInternal(u: any) {
       const aiResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(geminiKey), {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: "You are Panel Bazar BD's helpful Telegram AI assistant. For EVERY reply, provide two clearly separated sections in this exact order: English first, then Bangla translation. Use headings <b>🇬🇧 English</b> and <b>🇧🇩 বাংলা</b>. Keep both sections concise, natural, accurate, and equivalent in meaning. Preserve product names, numbers, prices, and technical terms. You may answer general questions and Panel Bazar questions. Never invent order, payment, account, balance, stock, or live product data; for private account/order issues, direct the user to My Order or Support. Do not claim to have performed actions. Output Telegram-safe HTML only when needed." }] },
+          systemInstruction: { parts: [{ text: "You are Panel Bazar BD's helpful Telegram AI assistant. For EVERY reply, provide two clearly separated sections in this exact order: English first, then Bangla translation. Use plain-text headings exactly '🇬🇧 ENGLISH' and '🇧🇩 বাংলা' (do not output HTML tags). Keep both sections concise, natural, accurate, and equivalent in meaning. Preserve product names, numbers, prices, and technical terms. You may answer general questions and Panel Bazar questions. Never invent order, payment, account, balance, stock, or live product data; for private account/order issues, direct the user to My Order or Support. Do not claim to have performed actions. Output Telegram-safe HTML only when needed." }] },
           contents,
           generationConfig: { temperature: 0.7, maxOutputTokens: 1200 },
         }),
@@ -682,7 +682,7 @@ async function handleUpdateInternal(u: any) {
       await setState(chatId, "telegram_ai_chat", { ai_history: nextHistory, ai_menu_message_id: null }, st);
       const safeAnswer = answer.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       await send(chatId, (m.voice ? "🎙️ <i>" + esc(prompt.slice(0, 700)) + "</i>\\n\\n" : "") + safeAnswer);
-      const menuResult = await send(chatId, "🏠 <b>MENU</b>", { inline_keyboard: [[premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] }, false);
+      const menuResult = await send(chatId, "👇", { inline_keyboard: [[premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] }, false);
       const newMenuId = Number(menuResult?.result?.message_id ?? 0);
       if (newMenuId > 0) await setState(chatId, "telegram_ai_chat", { ai_menu_message_id: newMenuId }, await getState(chatId));
       if (m.voice) {
