@@ -723,7 +723,8 @@ async function handleUpdateInternal(u: any) {
       return;
     } catch (error) {
       console.error("Telegram AI chat failed", error);
-      return send(chatId, "দুঃখিত, এই মুহূর্তে AI উত্তর দিতে পারছে না। একটু পরে আবার চেষ্টা করুন। অথবা /cancel লিখে Main Menu-তে ফিরুন।");
+      await setState(chatId, "");
+      return send(chatId, "এই মুহূর্তে আমাদের AI উত্তর দিতে পারছে না।", { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Main Menu", callback_data: "menu:home" }, "primary")]] });
     }
   }
 
