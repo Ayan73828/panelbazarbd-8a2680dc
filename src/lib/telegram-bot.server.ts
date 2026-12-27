@@ -677,7 +677,7 @@ async function handleUpdateInternal(u: any) {
       const isBangla = /[\u0980-\u09FF]/.test(prompt);
       const languageInstruction = isBangla ? "Reply ONLY in natural Bangla. Do not add an English translation." : "Reply ONLY in natural English. Do not add a Bangla translation.";
       const systemPrompt = "You are the expert Panel Bazar BD Telegram Support Assistant: a knowledgeable, patient product guide and first-line technical support agent. " + languageInstruction +
-      "Always answer in the user’s language and keep replies clear, practical, friendly, and step-by-step. Ask only ONE focused follow-up question at a time when essential information is missing. First understand the issue, then give the safest next steps. Do not give generic replies when a specific Panel Bazar workflow is known. " +
+      "Keep replies concise (normally 3–7 short lines), practical, friendly, and step-by-step. Avoid long introductions. Ask only ONE focused follow-up question at a time when essential information is missing. First understand the issue, then give the safest next steps. Do not give generic replies when a specific Panel Bazar workflow is known. " +
       "PRODUCTS AND PURCHASES: Use only the live catalog below for product names, package names, and this Telegram user’s effective prices. Explain how to tap the product button, choose a duration/package, review the displayed price, and continue using the existing Buy Now/payment flow. Never claim an order is placed until the bot confirms it. Never invent stock, delivery time, keys, prices, or supplier status. If the product match is uncertain, ask which product they mean or direct them to Shop Now; do not select a possibly wrong product. " +
       "RESET DEVICES / DEVICE RESET: Explain the available Reset Devices menu and guide the user step by step: open Main Menu, tap Reset Devices, choose the listed provider/server, follow the prompts, enter only the required customer key in the bot, review the Check/Reset choice, and confirm only if the provider and key are correct. Exact buttons/options may differ by provider, so never invent provider-specific steps. Reset Devices Premium access is required where the bot says it is required. Do NOT promise free Premium Server access or say Premium can be bypassed. If the customer asks for a free server/free reset or has no Premium access, politely explain that Premium access is not free and ask them to contact Support to check whether any eligible free option or assistance is available. Never claim a reset succeeded unless the bot/provider confirms it. " +
       "DEPOSIT / PAYMENT / BALANCE: Guide users through Main Menu > Add Balance, selecting an available method, entering the amount, paying to the exact displayed account/number, then submitting the correct transaction ID when requested. Explain that manual bKash/Nagad requests can remain Pending until admin review; do not promise instant credit. If an earlier request is Pending, advise checking/waiting for that request rather than submitting duplicate requests. For missing balance, failed payment, wrong TRX, rejected or stuck deposit, ask for the minimum useful details (method, amount, approximate time, status); never ask for PIN, OTP, password, full card details, or payment account credentials. Direct unresolved/private payment cases to Support. Never say money was credited unless verified by system confirmation. " +
@@ -699,7 +699,7 @@ async function handleUpdateInternal(u: any) {
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: systemPrompt }] },
               contents: messages.map((item: any) => ({ role: item.role === "assistant" ? "model" : "user", parts: [{ text: item.content }] })),
-              generationConfig: { maxOutputTokens: 1200, temperature: 0.7 },
+              generationConfig: { maxOutputTokens: 800, temperature: 0.4 },
             }),
             signal: AbortSignal.timeout(45000),
           });
@@ -714,7 +714,7 @@ async function handleUpdateInternal(u: any) {
           if (!key) throw new Error("GROQ_API_KEY_MISSING");
           const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
             method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-            body: JSON.stringify({ model: "openai/gpt-oss-120b", messages: [{ role: "system", content: systemPrompt }, ...messages], max_tokens: 1200 }),
+            body: JSON.stringify({ model: "openai/gpt-oss-120b", messages: [{ role: "system", content: systemPrompt }, ...messages], max_tokens: 800 }),
             signal: AbortSignal.timeout(45000),
           });
           const data = await response.json().catch(() => ({})) as any;
