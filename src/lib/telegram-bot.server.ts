@@ -152,6 +152,19 @@ async function setTelegramMaintenanceMode(enabled: boolean) {
   if (error) throw new Error(error.message);
   telegramMaintenanceCache = { value: enabled, expiresAt: Date.now() + TELEGRAM_MAINTENANCE_CACHE_TTL_MS };
 }
+let purchaseOffCache: { value: boolean; expiresAt: number } | null = null;
+async function getPurchaseOffMode(): Promise<boolean> {
+  if (purchaseOffCache && purchaseOffCache.expiresAt > Date.now()) return purchaseOffCache.value;
+  const db = await admin();
+  const { data, error } = await db.from("site_settings").select("value").eq("key", "purchase_off").maybeSingle();
+  if (error) {
+    console.error("Purchase Off setting read failed", error);
+    return false;
+  }
+  const value = String(data?.value ?? "false").toLowerCase() === "true";
+  purchaseOffCache = { value, expiresAt: Date.now() + 10_000 };
+  return value;
+}
 function telegramMaintenanceNotice() {
   return "🛠️ <b>PANEL BAZAR BD — Telegram Update চলছে</b>\n\nআমাদের Telegram Bot-এ বর্তমানে maintenance/update চলছে। অনুগ্রহ করে কিছুক্ষণ অপেক্ষা করুন। সার্ভিস চালু হলে আবার ব্যবহার করতে পারবেন।\n\nআপনার account ও balance নিরাপদ আছে।";
 }
@@ -1671,10 +1684,11 @@ async function handleCallback(cq: any) {
     return screen(chatId, cq.message?.message_id, `<b>${esc(p?.name)}</b>\n${esc(p?.short_description ?? "")}\n\nDuration / Validity বেছে নিন:`, { inline_keyboard: rows });
   }
   if (kind === "k" && id) {
-    const [{ data: k }, pricing, checkoutState] = await Promise.all([
+    const [{ data: k }, pricing, checkoutState, purchaseOff] = await Promise.all([
       db.from("product_packages").select("id,product_id,name,price,pro_reseller_price,products(name,setup_tutorial_url)").eq("id", id).maybeSingle(),
       telegramPricingSettings(db),
       getState(chatId),
+      getPurchaseOffMode(),
     ]);
     if (!k) return screen(chatId, cq.message?.message_id, "প্যাকেজটি পাওয়া যায়নি।", { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Shop", callback_data: "menu:products" }, "primary")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
     const productId = String((k as any).product_id ?? "");
@@ -1684,10 +1698,11 @@ async function handleCallback(cq: any) {
     const couponDiscount = couponApplied ? Number(checkoutState.data?.discount ?? 0) : 0;
     const total = couponApplied ? Number(checkoutState.data?.total ?? basePrice) : basePrice;
     const tutorialUrl = safeTelegramUrl((k as any).products?.setup_tutorial_url);
-    const rows: any[] = [
-      [premiumButton({ text: `✅ Buy now · ${dualMoney(total)}`, callback_data: `b:${k.id}` }, "success")],
-      [premiumButton({ text: couponApplied ? "🗑️ Remove Coupon" : "🎟️ Apply Coupon", callback_data: (couponApplied ? "couponremove:" : "couponapply:") + k.id })],
-    ];
+    const rows: any[] = [];
+    if (!purchaseOff) {
+      rows.push([premiumButton({ text: `✅ Buy now · ${dualMoney(total)}`, callback_data: `b:${k.id}` }, "success")]);
+      rows.push([premiumButton({ text: couponApplied ? "🗑️ Remove Coupon" : "🎟️ Apply Coupon", callback_data: (couponApplied ? "couponremove:" : "couponapply:") + k.id })]);
+    }
     if (tutorialUrl) rows.push([{ text: "📖 Setup Tutorial", url: tutorialUrl }]);
     rows.push([premiumButton({ text: "⬅️ Back to Shop", callback_data: `p:${productId}` }, "primary")]);
     rows.push([premiumButton({ text: "🛍️ Back to Products", callback_data: "menu:products" })]);
@@ -1695,11 +1710,13 @@ async function handleCallback(cq: any) {
     const priceText = couponApplied
       ? `দাম: <s>${dualMoney(basePrice)}</s>\nCoupon discount: <b>−${dualMoney(couponDiscount)}</b>\nPayable: <b>${dualMoney(total)}</b>`
       : `দাম: <b>${basePrice > 0 ? dualMoney(basePrice) : "Price not set"}</b>`;
-    return screen(chatId, cq.message?.message_id, `কিনবেন?\n<b>${esc(k.products?.name)} — ${esc(k.name)}</b>\n${priceText}\nব্যালেন্স: ${tk(user.balance)}`, { inline_keyboard: rows });
+    const purchaseNotice = purchaseOff ? "\n\n🛑 <b>Purchase সাময়িকভাবে বন্ধ আছে।</b> Add Money/Deposit করা যাবে, কিন্তু এখন Buy Now করা যাবে না।" : "";
+    return screen(chatId, cq.message?.message_id, `কিনবেন?\n<b>${esc(k.products?.name)} — ${esc(k.name)}</b>\n${priceText}\nব্যালেন্স: ${tk(user.balance)}${purchaseNotice}`, { inline_keyboard: rows });
   }
   if (kind === "b" && id) {
     const { data: pkg } = await db.from("product_packages").select("id,product_id,name,price,provider_auto_api,provider_product_id,provider_duration,provider_stock,products(name,provider_name,setup_tutorial_url)").eq("id", id).maybeSingle();
     if (!pkg) return screen(chatId, cq.message?.message_id, "প্যাকেজটি পাওয়া যায়নি।", { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Shop", callback_data: "menu:products" }, "primary")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
+    if (await getPurchaseOffMode()) return screen(chatId, cq.message?.message_id, "🛑 <b>Purchase সাময়িকভাবে বন্ধ আছে।</b>\n\nAdd Money/Deposit চালু আছে। Purchase আবার চালু হলে Buy Now ব্যবহার করতে পারবেন।", { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Shop", callback_data: `p:${pkg.product_id}` }, "primary")], [premiumButton({ text: "💳 Add Money", callback_data: "menu:fund" }, "primary")]] });
     const checkoutState = await getState(chatId);
     const couponCode = checkoutState.state === "telegram_coupon_applied"
       && checkoutState.data?.user_id === user.id && checkoutState.data?.package_id === id
@@ -1740,6 +1757,9 @@ async function handleCallback(cq: any) {
         const orderMessageId = orderMessage?.result?.message_id;
         if (typeof orderMessageId === "number") await preserveOrderMessage(chatId, orderMessageId);
         return orderMessage;
+      }
+      if (result.status === "purchase_off") {
+        return screen(chatId, cq.message?.message_id, "🛑 <b>Purchase সাময়িকভাবে বন্ধ আছে।</b>\n\nAdd Money/Deposit করা যাবে, কিন্তু এখন অর্ডার নেওয়া হচ্ছে না।", { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Shop", callback_data: `p:${pkg.product_id}` }, "primary")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
       }
       if (result.status === "coupon_error") {
         const message = String(result.error ?? result.message ?? "COUPON_INVALID");
