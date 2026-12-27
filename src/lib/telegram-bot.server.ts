@@ -649,28 +649,33 @@ async function handleUpdateInternal(u: any) {
         prompt = String(transcript.text).trim();
       }
       if (!prompt || prompt.length > 6000) return send(chatId, "একবারে সর্বোচ্চ ৬,০০০ অক্ষরের মেসেজ পাঠান।");
-      const geminiKey = process.env["GEMINI_API_KEY"];
-      if (!geminiKey) throw new Error("GEMINI_API_KEY_MISSING");
+      const openaiKey = process.env["OPENAI_API_KEY"];
+      if (!openaiKey) throw new Error("OPENAI_API_KEY_MISSING");
       const history = Array.isArray(st.data?.ai_history) ? st.data.ai_history.slice(-10) : [];
-      const contents = [
-        ...history,
-        { role: "user", parts: [{ text: prompt }] },
+      const input = [
+        ...history.map((item: any) => ({
+          role: item?.role === "model" ? "assistant" : "user",
+          content: Array.isArray(item?.parts) ? item.parts.map((part: any) => String(part?.text ?? "")).join("") : String(item?.content ?? ""),
+        })).filter((item: any) => item.content),
+        { role: "user", content: prompt },
       ];
-      const aiResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(geminiKey), {
-        method: "POST", headers: { "Content-Type": "application/json" },
+      const aiResponse = await fetch("https://api.openai.com/v1/responses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${openaiKey}` },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: "You are Panel Bazar BD's helpful Telegram AI assistant. For EVERY reply, provide two clearly separated sections in this exact order: English first, then Bangla translation. Use plain-text headings exactly '🇬🇧 ENGLISH' and '🇧🇩 বাংলা' (do not output HTML tags). Keep both sections concise, natural, accurate, and equivalent in meaning. Preserve product names, numbers, prices, and technical terms. You may answer general questions and Panel Bazar questions. Never invent order, payment, account, balance, stock, or live product data; for private account/order issues, direct the user to My Order or Support. Do not claim to have performed actions. Output Telegram-safe HTML only when needed." }] },
-          contents,
-          generationConfig: { temperature: 0.7, maxOutputTokens: 1200 },
+          model: "gpt-6-luna",
+          instructions: "You are Panel Bazar BD's helpful Telegram AI assistant. For EVERY reply, provide two clearly separated sections in this exact order: English first, then Bangla translation. Use plain-text headings exactly '🇬🇧 ENGLISH' and '🇧🇩 বাংলা' (do not output HTML tags). Keep both sections concise, natural, accurate, and equivalent in meaning. Preserve product names, numbers, prices, and technical terms. You may answer general questions and Panel Bazar questions. Never invent order, payment, account, balance, stock, or live product data; for private account/order issues, direct the user to My Order or Support. Do not claim to have performed actions. Output Telegram-safe HTML only when needed.",
+          input,
+          max_output_tokens: 1200,
         }),
         signal: AbortSignal.timeout(45000),
       });
       const generated = await aiResponse.json().catch(() => ({})) as any;
       if (!aiResponse.ok) {
-        console.error("Telegram AI Gemini error", generated?.error?.message ?? aiResponse.status);
+        console.error("Telegram AI OpenAI error", generated?.error?.message ?? aiResponse.status);
         throw new Error("AI_RESPONSE_FAILED");
       }
-      const answer = String(generated?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "").trim();
+      const answer = String(generated?.output?.flatMap((item: any) => item?.type === "message" ? (item.content ?? []).filter((part: any) => part?.type === "output_text").map((part: any) => part.text ?? "") : []).join("") ?? "").trim();
       if (!answer) throw new Error("AI_EMPTY_RESPONSE");
       const nextHistory = [
         ...history,
@@ -687,36 +692,29 @@ async function handleUpdateInternal(u: any) {
       if (newMenuId > 0) await setState(chatId, "telegram_ai_chat", { ai_menu_message_id: newMenuId }, await getState(chatId));
       if (m.voice) {
         try {
-          const tts = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=" + encodeURIComponent(geminiKey), {
-            method: "POST", headers: { "Content-Type": "application/json" },
+          const tts = await fetch("https://api.openai.com/v1/audio/speech", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${openaiKey}` },
             body: JSON.stringify({
-              contents: [{ parts: [{ text: answer.slice(0, 2500) }] }],
-              generationConfig: {
-                responseModalities: ["AUDIO"],
-                speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } },
-              },
+              model: "gpt-4o-mini-tts",
+              voice: "alloy",
+              input: answer.slice(0, 2500),
+              response_format: "wav",
             }),
             signal: AbortSignal.timeout(60000),
           });
-          const speech = await tts.json().catch(() => ({})) as any;
-          const audioPart = speech?.candidates?.[0]?.content?.parts?.find((p: any) => p.inlineData?.data);
-          if (tts.ok && audioPart?.inlineData?.data) {
-            const pcm = Buffer.from(audioPart.inlineData.data, "base64");
-            const wav = Buffer.alloc(44 + pcm.length);
-            wav.write("RIFF", 0); wav.writeUInt32LE(36 + pcm.length, 4); wav.write("WAVE", 8);
-            wav.write("fmt ", 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
-            wav.writeUInt16LE(1, 22); wav.writeUInt32LE(24000, 24); wav.writeUInt32LE(48000, 28);
-            wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write("data", 36);
-            wav.writeUInt32LE(pcm.length, 40); pcm.copy(wav, 44);
+          if (tts.ok) {
+            const wav = await tts.arrayBuffer();
             const voiceForm = new FormData();
             voiceForm.append("chat_id", String(chatId));
-            voiceForm.append("voice", new Blob([new Uint8Array(wav)], { type: "audio/wav" }), "reply.wav");
+            voiceForm.append("voice", new Blob([wav], { type: "audio/wav" }), "reply.wav");
             const voiceResult = await fetch(`https://api.telegram.org/bot${process.env["TELEGRAM_BOT_TOKEN"] || (await telegramSetting("telegram_bot_token"))}/sendVoice`, {
               method: "POST", body: voiceForm, signal: AbortSignal.timeout(60000),
             });
             if (!voiceResult.ok) console.error("Telegram AI voice reply failed", voiceResult.status);
           } else {
-            console.error("Telegram AI TTS unavailable", speech?.error?.message ?? tts.status);
+            const ttsError = await tts.json().catch(() => ({})) as any;
+            console.error("Telegram AI OpenAI TTS error", ttsError?.error?.message ?? tts.status);
           }
         } catch (ttsError) {
           console.error("Telegram AI TTS error", ttsError);
