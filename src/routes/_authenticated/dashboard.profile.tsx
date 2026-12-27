@@ -26,12 +26,14 @@ function ProfilePage() {
   const [form, setForm] = useState({ name: "", username: "", phone: "" });
   const [saving, setSaving] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [avatarImageFailed, setAvatarImageFailed] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (profile) {
       setForm({ name: profile.name ?? "", username: profile.username ?? "", phone: profile.phone ?? "" });
       setAvatarUrl((profile as typeof profile & { avatar_url?: string | null }).avatar_url ?? null);
+      setAvatarImageFailed(false);
     }
   }, [profile]);
 
@@ -125,8 +127,19 @@ function ProfilePage() {
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
           <div className="relative mx-auto sm:mx-0">
             <div className="absolute -inset-1.5 animate-pulse rounded-full bg-gradient-to-br from-primary/60 to-primary/10 blur-sm" />
-            <div className="relative flex h-20 w-20 items-center justify-center rounded-full border-4 border-background bg-gradient-to-br from-primary to-primary/60 text-3xl font-black text-primary-foreground shadow-xl">
-              {initials}
+            <div className="relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-4 border-background bg-gradient-to-br from-primary to-primary/60 text-3xl font-black text-primary-foreground shadow-xl">
+              {avatarUrl && !avatarImageFailed ? (
+                <img
+                  src={avatarUrl}
+                  alt="Profile photo"
+                  className="h-full w-full rounded-full object-cover"
+                  loading="eager"
+                  referrerPolicy="no-referrer"
+                  onError={() => setAvatarImageFailed(true)}
+                />
+              ) : (
+                initials
+              )}
             </div>
             <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={uploadingAvatar} aria-label="Change profile photo" className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-background bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-110 disabled:opacity-60"><Camera className="h-3.5 w-3.5" /></button>
           </div>
