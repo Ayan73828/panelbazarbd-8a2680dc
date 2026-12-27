@@ -47,6 +47,62 @@ const shortTicketId = (id: unknown) => "TKT-" + String(id ?? "").replace(/-/g, "
 const tk = (n: number) => `৳${Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const USD_BDT_RATE = Math.max(1, Number(process.env["TELEGRAM_USD_BDT_RATE"] || 122));
 const dualMoney = (n: number) => `${tk(Number(n ?? 0))} BDT · ${(Number(n ?? 0) / USD_BDT_RATE).toFixed(2)} USD`;
+const roundTelegramMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+async function telegramPricingSettings(db: any): Promise<Record<string, string>> {
+  const { data } = await db.from("site_settings").select("key,value")
+    .in("key", ["global_discount_enabled", "global_discount_percent", "global_discount_until"]);
+  const values: Record<string, string> = {};
+  for (const row of data ?? []) values[String(row.key)] = String(row.value ?? "");
+  return values;
+}
+function telegramEffectivePackagePrice(user: any, pkg: any, settings: Record<string, string>) {
+  let price = Number(pkg.price ?? 0);
+  if (user?.is_pro_reseller) price = Number(pkg.pro_reseller_price ?? 0);
+  else if (user?.is_reseller) {
+    const discount = Math.min(50, Math.max(0, Number(user.reseller_discount_percent ?? 10)));
+    price = roundTelegramMoney(price * (100 - discount) / 100);
+  }
+  const until = new Date(settings.global_discount_until ?? "").getTime();
+  const campaign = settings.global_discount_enabled === "true"
+    && Number(settings.global_discount_percent) >= 1
+    && Number(settings.global_discount_percent) <= 90
+    && Number.isFinite(until) && until > Date.now();
+  if (campaign) price = roundTelegramMoney(price * (100 - Number(settings.global_discount_percent)) / 100);
+  return roundTelegramMoney(price);
+}
+function safeTelegramUrl(value: unknown) {
+  const url = String(value ?? "").trim();
+  if (!url) return "";
+  return /^https?:\/\//i.test(url) ? url : `https://${url}`;
+}
+async function telegramCouponQuote(db: any, user: any, pkg: any, code: string) {
+  const normalized = code.trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{3,40}$/.test(normalized)) throw new Error("COUPON_INVALID");
+  const { data: coupon, error } = await db.from("discount_coupons")
+    .select("code,discount_type,discount_value,min_order,max_uses,used_count,is_active,expires_at,product_ids")
+    .eq("code", normalized).maybeSingle();
+  if (error) throw error;
+  if (!coupon || !coupon.is_active) throw new Error("COUPON_INVALID");
+  if (coupon.expires_at && new Date(coupon.expires_at).getTime() <= Date.now()) throw new Error("COUPON_EXPIRED");
+  if (coupon.max_uses !== null && coupon.max_uses !== undefined && Number(coupon.used_count) >= Number(coupon.max_uses)) throw new Error("COUPON_LIMIT_REACHED");
+  if (Array.isArray(coupon.product_ids) && !coupon.product_ids.map(String).includes(String(pkg.product_id))) throw new Error("COUPON_PRODUCT_NOT_ELIGIBLE");
+  const settings = await telegramPricingSettings(db);
+  const subtotal = telegramEffectivePackagePrice(user, pkg, settings);
+  if (subtotal <= 0) throw new Error("PRO_PRICE_UNAVAILABLE");
+  if (subtotal < Number(coupon.min_order ?? 0)) throw new Error("COUPON_MIN_ORDER:" + Number(coupon.min_order ?? 0));
+  const discount = coupon.discount_type === "percent"
+    ? roundTelegramMoney(subtotal * Number(coupon.discount_value) / 100)
+    : Math.min(subtotal, Number(coupon.discount_value));
+  return { code: coupon.code, subtotal, discount: roundTelegramMoney(discount), total: Math.max(0, roundTelegramMoney(subtotal - discount)) };
+}
+function telegramCouponErrorText(code: string) {
+  if (code.includes("COUPON_EXPIRED")) return "এই coupon-এর মেয়াদ শেষ।";
+  if (code.includes("COUPON_LIMIT_REACHED")) return "এই coupon ব্যবহারের সীমা শেষ।";
+  if (code.includes("COUPON_PRODUCT_NOT_ELIGIBLE")) return "এই coupon এই প্রোডাক্টে ব্যবহার করা যাবে না।";
+  if (code.includes("COUPON_MIN_ORDER")) return "এই coupon ব্যবহার করতে ন্যূনতম অর্ডার পূরণ হয়নি।";
+  if (code.includes("PRO_PRICE_UNAVAILABLE")) return "এই package-এর Pro Reseller price সেট করা নেই।";
+  return "Coupon code সঠিক নয় বা আর ব্যবহারযোগ্য নয়।";
+}
 const premiumButton = (button: Record<string, unknown>, style: "primary" | "success" | "danger" = "primary") => ({ ...button, style });
 
 const MENU = {
@@ -605,6 +661,33 @@ async function handleUpdateInternal(u: any) {
       return send(chatId, `✅ Deposit request তৈরি হয়েছে (Pending)।\nAmount: <b>${tk(amount)}</b>\nTRX ID: <code>${esc(trxId)}</code>\n\nAdmin notification পাঠানো যায়নি; Support-এ যোগাযোগ করুন।`, MENU);
     }
     return send(chatId, `✅ <b>Deposit Request Submitted</b>\n\nMethod: ${method === "bkash" ? "bKash" : "Nagad"}\nAmount: <b>${tk(amount)}</b>\nTRX ID: <code>${esc(trxId)}</code>\nStatus: <b>Pending</b>\n\nAdmin Approve করলে আপনার Wallet-এ টাকা যোগ হবে।`, MENU);
+  }
+
+  if (st.state === "telegram_coupon_code" && text) {
+    if (!user?.id || String(st.data?.user_id ?? "") !== String(user.id)) {
+      await setState(chatId, "");
+      return send(chatId, "Account যাচাই করা যায়নি। আবার package থেকে coupon apply করুন।");
+    }
+    const packageId = String(st.data?.package_id ?? "");
+    const { data: pkg, error } = await (await admin()).from("product_packages")
+      .select("id,product_id,price,pro_reseller_price").eq("id", packageId).eq("is_active", true).maybeSingle();
+    if (error || !pkg) {
+      await setState(chatId, "");
+      return send(chatId, "Package পাওয়া যায়নি। আবার চেষ্টা করুন।");
+    }
+    try {
+      const quote = await telegramCouponQuote(await admin(), user, pkg, text);
+      await setState(chatId, "telegram_coupon_applied", {
+        package_id: packageId, user_id: user.id, coupon_code: quote.code,
+        discount: quote.discount, total: quote.total,
+      });
+      return send(chatId, `✅ <b>Coupon Applied</b>\n\nCode: <code>${esc(quote.code)}</code>\nPrice: <b>${dualMoney(quote.subtotal)}</b>\nDiscount: <b>−${dualMoney(quote.discount)}</b>\nPayable: <b>${dualMoney(quote.total)}</b>`, {
+        inline_keyboard: [[{ text: "Continue to Buy", callback_data: "k:" + packageId }], [{ text: "Remove Coupon", callback_data: "couponremove:" + packageId }]],
+      });
+    } catch (couponError) {
+      const message = couponError instanceof Error ? couponError.message : String(couponError);
+      return send(chatId, "❌ " + telegramCouponErrorText(message) + "\nআবার code দিন অথবা /cancel লিখুন।");
+    }
   }
 
   if (st.state.startsWith("admin_coupon_") && text) {
@@ -1387,6 +1470,17 @@ async function handleCallback(cq: any) {
   }
   if (!user) return welcome(chatId, null, undefined, cq.from.id);
   const db = await admin();
+  if (kind === "couponapply" && id) {
+    await setState(chatId, "telegram_coupon_code", { package_id: id, user_id: user.id });
+    return screen(chatId, cq.message?.message_id, "🎟️ <b>Apply Discount Coupon</b>\n\nআপনার coupon code লিখে পাঠান। বাতিল করতে /cancel লিখুন।");
+  }
+  if (kind === "couponremove" && id) {
+    const current = await getState(chatId);
+    if (current.data?.user_id === user.id && current.data?.package_id === id) await setState(chatId, "");
+    return screen(chatId, cq.message?.message_id, "Coupon remove করা হয়েছে।", {
+      inline_keyboard: [[{ text: "↩️ Back to Package", callback_data: "k:" + id }], [{ text: "🏠 Main Menu", callback_data: "menu:home" }]],
+    });
+  }
   if (kind === "menu") {
     if (id === "products") return showProducts(chatId, cq.message?.message_id);
     if (id === "wallet") return showWallet(chatId, user, cq.message?.message_id);
@@ -1528,53 +1622,60 @@ async function handleCallback(cq: any) {
   }
     if (kind === "cat" && id) return showCategoryProducts(chatId, id, cq.message?.message_id);
   if (kind === "p" && id) {
-    const [{ data: p }, { data: pk }, { data: stock }] = await Promise.all([
-      db.from("products").select("name,short_description,provider_name,category_id").eq("id", id).maybeSingle(),
-      db.from("product_packages").select("id,name,price,provider_auto_api,provider_stock,provider_product_id,provider_duration").eq("product_id", id).eq("is_active", true).order("sort_order"),
-      db.rpc("package_stock", { p_product_id: id }),
+    const [{ data: p }, { data: pk }, pricing] = await Promise.all([
+      db.from("products").select("name,short_description,provider_name,category_id,setup_tutorial_url").eq("id", id).maybeSingle(),
+      db.from("product_packages").select("id,name,price,pro_reseller_price,provider_auto_api,provider_stock,provider_product_id,provider_duration").eq("product_id", id).eq("is_active", true).order("sort_order"),
+      telegramPricingSettings(db),
     ]);
-    // A package flagged for automatic supplier delivery must use the supplier checkout even if product.provider_name is missing.
-    const supplierManaged = Boolean(p?.provider_name) || (pk ?? []).some((k: any) => Boolean(k.provider_auto_api));
-    const avail = new Map<string, number>((stock ?? []).map((s: any) => [s.package_id, Number(s.available)]));
-    const localPackages = (pk ?? []).filter((k: any) => !supplierManaged || (Number(avail.get(k.id) ?? 0) > 0) || (k.provider_auto_api && k.provider_product_id && k.provider_duration && Number(k.price) > 0));
-    if (!localPackages.length) return screen(chatId, cq.message?.message_id, supplierManaged ? "এই প্রোডাক্টের অটোমেটিক অর্ডার সেটআপ এখনো সম্পূর্ণ নয়। অনুগ্রহ করে পরে চেষ্টা করুন।" : "এই প্রোডাক্টে কোনো প্যাকেজ নেই।", { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Shop", callback_data: "menu:products" }, "primary")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
-    return screen(chatId, cq.message?.message_id, `<b>${esc(p?.name)}</b>\n${esc(p?.short_description ?? "")}\n\nDuration / Validity বেছে নিন:`, {
-      inline_keyboard: [...localPackages.map((k: any) => [{
-        text: `🛒 ${k.name} · ${Number(k.price) > 0 ? dualMoney(k.price) : "Price not set"}`,
-        style: "success",
-        callback_data: `k:${k.id}`,
-      }]), [premiumButton({ text: "⬅️ Back to Shop", callback_data: "menu:products" }, "primary")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]],
+    const localPackages = pk ?? [];
+    if (!localPackages.length) return screen(chatId, cq.message?.message_id, "এই প্রোডাক্টে কোনো প্যাকেজ নেই।", { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Shop", callback_data: "menu:products" }, "primary")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
+    const tutorialUrl = safeTelegramUrl(p?.setup_tutorial_url);
+    const rows: any[] = localPackages.map((pkg: any) => {
+      const price = telegramEffectivePackagePrice(user, pkg, pricing);
+      return [{ text: `🛒 ${pkg.name} · ${price > 0 ? dualMoney(price) : "Price not set"}`, style: "success", callback_data: `k:${pkg.id}` }];
     });
+    if (tutorialUrl) rows.push([{ text: "📖 Setup Tutorial", url: tutorialUrl }]);
+    rows.push([premiumButton({ text: "⬅️ Back to Shop", callback_data: "menu:products" }, "primary")]);
+    rows.push([premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]);
+    return screen(chatId, cq.message?.message_id, `<b>${esc(p?.name)}</b>\n${esc(p?.short_description ?? "")}\n\nDuration / Validity বেছে নিন:`, { inline_keyboard: rows });
   }
   if (kind === "k" && id) {
-    const { data: k } = await db.from("product_packages").select("id,product_id,name,price,products(name)").eq("id", id).maybeSingle();
+    const [{ data: k }, pricing, checkoutState] = await Promise.all([
+      db.from("product_packages").select("id,product_id,name,price,pro_reseller_price,products(name,setup_tutorial_url)").eq("id", id).maybeSingle(),
+      telegramPricingSettings(db),
+      getState(chatId),
+    ]);
     if (!k) return screen(chatId, cq.message?.message_id, "প্যাকেজটি পাওয়া যায়নি।", { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Shop", callback_data: "menu:products" }, "primary")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
     const productId = String((k as any).product_id ?? "");
-    return screen(chatId, cq.message?.message_id, `কিনবেন?\n<b>${esc(k.products?.name)} — ${esc(k.name)}</b>\nদাম: <b>${dualMoney(k.price)}</b>\nব্যালেন্স: ${tk(user.balance)}`, {
-      inline_keyboard: [[premiumButton({ text: "✅ Buy now", callback_data: `b:${k.id}` }, "success")], [premiumButton({ text: "⬅️ Back to Shop", callback_data: `p:${productId}` }, "primary")], [premiumButton({ text: "🛍️ Back to Products", callback_data: "menu:products" })], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" })]],
-    });
+    const basePrice = telegramEffectivePackagePrice(user, k, pricing);
+    const couponApplied = checkoutState.state === "telegram_coupon_applied"
+      && checkoutState.data?.user_id === user.id && checkoutState.data?.package_id === id;
+    const couponDiscount = couponApplied ? Number(checkoutState.data?.discount ?? 0) : 0;
+    const total = couponApplied ? Number(checkoutState.data?.total ?? basePrice) : basePrice;
+    const tutorialUrl = safeTelegramUrl((k as any).products?.setup_tutorial_url);
+    const rows: any[] = [
+      [premiumButton({ text: `✅ Buy now · ${dualMoney(total)}`, callback_data: `b:${k.id}` }, "success")],
+      [premiumButton({ text: couponApplied ? "🗑️ Remove Coupon" : "🎟️ Apply Coupon", callback_data: (couponApplied ? "couponremove:" : "couponapply:") + k.id })],
+    ];
+    if (tutorialUrl) rows.push([{ text: "📖 Setup Tutorial", url: tutorialUrl }]);
+    rows.push([premiumButton({ text: "⬅️ Back to Shop", callback_data: `p:${productId}` }, "primary")]);
+    rows.push([premiumButton({ text: "🛍️ Back to Products", callback_data: "menu:products" })]);
+    rows.push([premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" })]);
+    const priceText = couponApplied
+      ? `দাম: <s>${dualMoney(basePrice)}</s>\nCoupon discount: <b>−${dualMoney(couponDiscount)}</b>\nPayable: <b>${dualMoney(total)}</b>`
+      : `দাম: <b>${basePrice > 0 ? dualMoney(basePrice) : "Price not set"}</b>`;
+    return screen(chatId, cq.message?.message_id, `কিনবেন?\n<b>${esc(k.products?.name)} — ${esc(k.name)}</b>\n${priceText}\nব্যালেন্স: ${tk(user.balance)}`, { inline_keyboard: rows });
   }
   if (kind === "b" && id) {
     const { data: pkg } = await db.from("product_packages").select("id,product_id,name,price,provider_auto_api,provider_product_id,provider_duration,provider_stock,products(name,provider_name,setup_tutorial_url)").eq("id", id).maybeSingle();
     if (!pkg) return screen(chatId, cq.message?.message_id, "প্যাকেজটি পাওয়া যায়নি।", { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Shop", callback_data: "menu:products" }, "primary")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
-    // Match website fulfillment: use manually added keys first, then supplier API only when manual stock is empty.
-    const { data: stockRows, error: stockError } = await db.rpc("package_stock", { p_product_id: pkg.product_id });
-    if (stockError) {
-      console.error("Telegram package stock lookup failed", stockError);
-      return screen(chatId, cq.message?.message_id, "প্যাকেজের Key stock যাচাই করা যায়নি। কোনো অর্ডার করা হয়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।", { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Shop", callback_data: `p:${pkg.product_id}` }, "primary")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
-    }
-    const manualAvailable = Number((stockRows ?? []).find((row: any) => String(row.package_id) === String(pkg.id))?.available ?? 0);
-    const supplierAutoReady = Boolean((pkg as any).provider_auto_api && (pkg as any).provider_product_id && (pkg as any).provider_duration);
-    // The Telegram checkout Edge Function already tries manual keys first and only calls the supplier when stock is empty. Always route API-ready packages through it; otherwise the legacy bot_purchase_package RPC can fail even when manual stock exists.
-    const useSupplierApi = supplierAutoReady;
-    const setupWebsiteUrl = String((pkg as any).products?.setup_tutorial_url ?? "").trim();
-    const safeSetupWebsiteUrl = setupWebsiteUrl
-      ? (/^https?:\/\//i.test(setupWebsiteUrl) ? setupWebsiteUrl : `https://${setupWebsiteUrl}`)
-      : "";
-    const setupButtons = [
-      ...(safeSetupWebsiteUrl ? [[{ text: "🌐 Setup Website", url: safeSetupWebsiteUrl }]] : []),
-      [{ text: "📖 Setup Tutorial", url: "https://t.me/ranagamingshop2907" }],
-    ];
+    const checkoutState = await getState(chatId);
+    const couponCode = checkoutState.state === "telegram_coupon_applied"
+      && checkoutState.data?.user_id === user.id && checkoutState.data?.package_id === id
+      ? String(checkoutState.data?.coupon_code ?? "") : "";
+    const tutorialUrl = safeTelegramUrl((pkg as any).products?.setup_tutorial_url) || "https://t.me/ranagamingshop2907";
+    const setupButtons = [[{ text: "📖 Setup Tutorial", url: tutorialUrl }]];
+    const useSupplierApi = true;
     const orderSuccessKeyboard = { inline_keyboard: [...setupButtons, ...MENU.inline_keyboard] };
     if (useSupplierApi) {
       const { data: freshProfile, error: balanceReadError } = await db.from("profiles").select("balance").eq("id", user.id).maybeSingle();
@@ -1588,23 +1689,19 @@ async function handleCallback(cq: any) {
         const shortfall = Math.max(1, Math.ceil(packagePrice - freshBalance));
         return screen(chatId, cq.message?.message_id, `❌ আপনার অ্যাকাউন্টে পর্যাপ্ত ব্যালেন্স নেই।\nপ্রোডাক্টের দাম: ${tk(packagePrice)}\nআপনার ব্যালেন্স: ${tk(freshBalance)}\n\nঅনুগ্রহ করে আগে ব্যালেন্স Add করুন।`, { inline_keyboard: [[{ text: `➕ Add ${tk(shortfall)}`, callback_data: `fundshort:${shortfall}` }], [{ text: "💳 Add Fund options", callback_data: "menu:fund" }], [premiumButton({ text: "⬅️ Back to Shop", callback_data: `p:${pkg.product_id}` }, "primary")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
       }
-      const { data: result, error } = await db.functions.invoke("banti-telegram-checkout", { body: { package_id: id, user_id: user.id, idempotency_key: crypto.randomUUID() } });
+      const { data: result, error } = await db.functions.invoke("banti-telegram-checkout", { body: { package_id: id, user_id: user.id, idempotency_key: crypto.randomUUID(), ...(couponCode ? { coupon_code: couponCode } : {}) } });
       if (error || !result) {
         console.error("Telegram provider checkout failed", error);
         return screen(chatId, cq.message?.message_id, "অর্ডারের অবস্থা নিশ্চিত করা যায়নি। আবার Buy Now চাপার আগে My Order দেখুন বা Support-এ যোগাযোগ করুন।", { inline_keyboard: [[{ text: "🧾 My Order", callback_data: "menu:orders" }], [premiumButton({ text: "⬅️ Back to Shop", callback_data: `p:${pkg.product_id}` }, "primary")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
       }
       if (result.status === "completed") {
+        await setState(chatId, "");
         await preserveOrderMessage(chatId, cq.message?.message_id);
         await notifyOwner(`🛒 Telegram auto-delivery\nUser: <b>${esc(user.username || user.email)}</b>\n${esc(result.product_name || pkg.name)}\n${tk(Number(result.total ?? pkg.price))} · Order #${String(result.order_id).slice(0, 8)}`);
         const keys = Array.isArray(result.keys) ? result.keys : [];
-        const setupWebsiteUrl = String((pkg as any).products?.setup_tutorial_url ?? "").trim();
-        const safeSetupWebsiteUrl = setupWebsiteUrl
-          ? (/^https?:\/\//i.test(setupWebsiteUrl) ? setupWebsiteUrl : `https://${setupWebsiteUrl}`)
-          : "";
         const successKeyboard = {
           inline_keyboard: [
-            ...(safeSetupWebsiteUrl ? [[{ text: "🌐 Setup Website", url: safeSetupWebsiteUrl }]] : []),
-            [{ text: "📖 Setup Tutorial", url: "https://t.me/ranagamingshop2907" }],
+            [{ text: "📖 Setup Tutorial", url: tutorialUrl }],
             [{ text: "🏠 Main Menu", callback_data: "menu:home" }],
           ],
         };
