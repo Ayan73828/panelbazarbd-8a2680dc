@@ -26,6 +26,8 @@ export function useMyTransactions() {
   return useQuery({
     queryKey: ["my-tx", user?.id],
     enabled: !!user,
+    refetchInterval: 10000,
+    refetchIntervalInBackground: false,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("wallet_transactions")
