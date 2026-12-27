@@ -624,10 +624,13 @@ async function handleUpdateInternal(u: any) {
 
   if (st.state === "telegram_ai_chat" && (text || m.voice)) {
     let thinkingTimer: ReturnType<typeof setInterval> | undefined;
+    let thinkingMessageId: number | undefined;
     const showThinking = () => tg("sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => undefined);
     try {
       await showThinking();
       thinkingTimer = setInterval(() => { void showThinking(); }, 4000);
+      const thinkingMessage = await send(chatId, "💭 <b>Thinking...</b>");
+      thinkingMessageId = typeof thinkingMessage?.result?.message_id === "number" ? thinkingMessage.result.message_id : undefined;
       let prompt = text;
       if (m.voice) {
         const token = process.env["TELEGRAM_BOT_TOKEN"] || (await telegramSetting("telegram_bot_token"));
@@ -686,8 +689,12 @@ async function handleUpdateInternal(u: any) {
         const packageText = packages.map((pkg: any) => { const price = telegramEffectivePackagePrice(user, pkg, pricing); return pkg.name + ": " + (price > 0 ? tk(price) : "Price not set"); }).join("; ");
         return p.name + (p.short_description ? " — " + p.short_description : "") + (packageText ? " | Packages: " + packageText : " | No active package currently listed");
       }).join("\n");
-      const isBangla = /[\u0980-\u09FF]/.test(prompt);
-      const languageInstruction = isBangla ? "Reply ONLY in natural Bangla. Do not add an English translation." : "Reply ONLY in natural English. Do not add a Bangla translation.";
+      const hasBanglaScript = /[\u0980-\u09FF]/.test(prompt);
+      const banglishWords = /\b(ami|amra|amar|amake|amader|tumi|tomar|tomake|apni|apnar|amake|ki|kivabe|kibhabe|keno|kothay|kokhon|koto|korbo|korben|koro|korte|korchi|korছে|hocche|hochhe|hoise|hoyese|hobe|hoy|ase|ache|nai|nei|dorkar|lagbe|chai|chao|dao|daw|den|diye|diba|diben|bol|bolo|bolen|bujhi|bujhlam|bujhte|parbo|parben|parbe|ekhon|ekhane|okhane|sob|shob|onek|valo|bhalo|kharap|taka|dam|kom|beshi|thik|hobe|hoyna|hoyni|kore|koren|korse|korse|paisi|paichi|pabo|paben|jabe|jachhe|jacche|asbe|asche|ashbe|kintu|ar|abar|ekhono|na|naki|niben|nibo|kinbo|kinte|lagbe|hoyechhe)\b/i.test(prompt);
+      const isBangla = hasBanglaScript || banglishWords;
+      const languageInstruction = isBangla
+        ? "LANGUAGE RULE (IMPORTANT): The customer is speaking Bengali. This includes Banglish / romanized Bengali typed with English letters. ALWAYS reply in Bengali language using বাংলা script, never Banglish and never English sentences. Keep product names, brand names, technical terms, IDs, and button labels in their official original form when needed. Do not translate the customer's request into English."
+        : "LANGUAGE RULE (IMPORTANT): The customer is speaking English. Reply ONLY in natural English. Do not switch to Bengali unless the customer starts speaking Bengali or Banglish.";
       const systemPrompt = "You are the expert Panel Bazar BD Telegram Support Assistant: a knowledgeable, patient product guide and first-line technical support agent. " + languageInstruction +
       "Keep replies concise (normally 3–7 short lines), practical, friendly, and step-by-step. Avoid long introductions. Ask only ONE focused follow-up question at a time when essential information is missing. First understand the issue, then give the safest next steps. Do not give generic replies when a specific Panel Bazar workflow is known. " +
       "PRODUCTS AND PURCHASES: Use only the live catalog below for product names, package names, and this Telegram user’s effective prices. Explain how to tap the product button, choose a duration/package, review the displayed price, and continue using the existing Buy Now/payment flow. Never claim an order is placed until the bot confirms it. Never invent stock, delivery time, keys, prices, or supplier status. If the product match is uncertain, ask which product they mean or direct them to Shop Now; do not select a possibly wrong product. " +
@@ -778,12 +785,30 @@ async function handleUpdateInternal(u: any) {
       if (matchedProduct) replyRows.push([premiumButton({ text: "এখান থেকে " + String(matchedProduct.name).slice(0, 45) + " নিন", callback_data: "p:" + matchedProduct.id }, "success")]);
       replyRows.push([premiumButton({ text: "Main Menu", callback_data: "menu:home" }, "primary")]);
       if (thinkingTimer) { clearInterval(thinkingTimer); thinkingTimer = undefined; }
-      await send(chatId, answerText, { inline_keyboard: replyRows });
+      if (typeof thinkingMessageId === "number") {
+        const edited = await tg("editMessageText", { chat_id: chatId, message_id: thinkingMessageId, text: answerText, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: { inline_keyboard: replyRows } });
+        if (!edited?.ok && !String(edited?.description ?? "").includes("message is not modified")) {
+          await tg("deleteMessage", { chat_id: chatId, message_id: thinkingMessageId }).catch(() => undefined);
+          await send(chatId, answerText, { inline_keyboard: replyRows });
+        }
+      } else {
+        await send(chatId, answerText, { inline_keyboard: replyRows });
+      }
       return;
     } catch (error) {
       console.error("Telegram AI chat failed", error);
       await setState(chatId, "");
-      return send(chatId, "এই মুহূর্তে আমাদের AI উত্তর দিতে পারছে না।", { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Main Menu", callback_data: "menu:home" }, "primary")]] });
+      const errorText = "এই মুহূর্তে আমাদের AI উত্তর দিতে পারছে না। একটু পরে আবার চেষ্টা করুন।";
+      const errorKeyboard = { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Main Menu", callback_data: "menu:home" }, "primary")]] };
+      if (typeof thinkingMessageId === "number") {
+        const edited = await tg("editMessageText", { chat_id: chatId, message_id: thinkingMessageId, text: errorText, parse_mode: "HTML", reply_markup: errorKeyboard });
+        if (!edited?.ok && !String(edited?.description ?? "").includes("message is not modified")) {
+          await tg("deleteMessage", { chat_id: chatId, message_id: thinkingMessageId }).catch(() => undefined);
+          return send(chatId, errorText, errorKeyboard);
+        }
+        return;
+      }
+      return send(chatId, errorText, errorKeyboard);
     } finally {
       if (thinkingTimer) clearInterval(thinkingTimer);
     }
