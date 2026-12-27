@@ -799,7 +799,8 @@ async function handleUpdateInternal(u: any) {
       ].slice(-10);
       await setState(chatId, "telegram_ai_chat", { ai_history: nextHistory }, st);
       const safeAnswer = answer.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      const answerText = (m.voice ? "🎙️ <i>" + esc(prompt.slice(0, 700)) + "</i>\n\n" : "") + safeAnswer;
+      // Do not echo the recognized voice transcript; show only the assistant answer.
+      const answerText = safeAnswer;
       const normalizedPrompt = normalizeTelegramCatalogName(prompt);
       const normalizedAiAnswer = normalizeTelegramCatalogName(answer);
       const purchaseSearchText = normalizedPrompt + normalizedAiAnswer;
