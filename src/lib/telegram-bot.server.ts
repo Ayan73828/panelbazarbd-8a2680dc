@@ -496,16 +496,17 @@ async function handleUpdateInternal(u: any) {
     }
     const trxId = text.trim().toUpperCase();
     if (!/^[A-Z0-9_-]{4,64}$/.test(trxId)) return send(chatId, "সঠিক Transaction ID লিখুন (৪–৬৪ অক্ষর)।");
-    const ownerChat = await telegramOwnerChatId();
-    if (!ownerChat) return send(chatId, "Admin notification সেটআপ করা নেই। এখন request জমা হয়নি; Support-এ যোগাযোগ করুন।");
     const db = await admin();
+    // Match the database uniqueness rule: bKash/Nagad TRX IDs stay reserved
+    // while pending, completed, or rejected. Use case-insensitive matching.
     const { data: duplicate, error: duplicateError } = await db.from("payments")
-      .select("id").eq("trx_id", trxId).in("status", ["pending", "completed", "used"]).limit(1).maybeSingle();
+      .select("id").ilike("trx_id", trxId).in("method", ["bkash", "nagad"])
+      .in("status", ["pending", "completed", "rejected"]).limit(1).maybeSingle();
     if (duplicateError) {
       console.error("Telegram deposit duplicate check failed", duplicateError);
       return send(chatId, "Transaction ID যাচাই করা যায়নি। আবার চেষ্টা করুন।");
     }
-    if (duplicate) return send(chatId, "এই Transaction ID দিয়ে আগে একটি payment request জমা হয়েছে। সঠিক TRX ID দিন অথবা /cancel লিখুন।");
+    if (duplicate) return send(chatId, "❌ এই TRX ID আগে ব্যবহার হয়েছে। নতুন/সঠিক TRX ID দিন অথবা /cancel লিখুন।");
     const method = String(st.data?.deposit_method ?? "");
     if (method !== "bkash" && method !== "nagad") return send(chatId, "Payment method যাচাই করা যায়নি। আবার Add Balance থেকে শুরু করুন।");
     const amount = Number(st.data?.deposit_amount);
@@ -515,9 +516,17 @@ async function handleUpdateInternal(u: any) {
     }).select("id").single();
     if (insertError || !payment) {
       console.error("Telegram manual deposit insert failed", insertError);
+      if (insertError?.code === "23505") {
+        return send(chatId, "❌ এই TRX ID আগে ব্যবহার হয়েছে। নতুন/সঠিক TRX ID দিন অথবা /cancel লিখুন।");
+      }
       return send(chatId, "Payment request জমা হয়নি। আবার চেষ্টা করুন।");
     }
     const username = m.from.username ? "@" + m.from.username : (user.name || user.username || "Telegram user");
+    const ownerChat = await telegramOwnerChatId();
+    if (!ownerChat) {
+      await setState(chatId, "");
+      return send(chatId, `✅ Deposit Request তৈরি হয়েছে (Pending)।\\nAmount: <b>${tk(amount)}</b>\\nTRX ID: <code>${esc(trxId)}</code>\\n\\nAdmin notification সেটআপ করা নেই; Support-এ যোগাযোগ করুন।`, MENU);
+    }
     const adminNotice = await tg("sendMessage", {
       chat_id: ownerChat,
       text: `💳 <b>New Telegram Deposit Request</b>\n\nUser: ${esc(username)}\nTelegram ID: <code>${m.from.id}</code>\nMethod: <b>${method === "bkash" ? "bKash" : "Nagad"}</b>\nAmount: <b>${tk(amount)}</b>\nTRX ID: <code>${esc(trxId)}</code>`,
