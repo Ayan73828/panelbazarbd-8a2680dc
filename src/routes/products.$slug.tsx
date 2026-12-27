@@ -2,7 +2,7 @@ import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-ro
 import { queryOptions, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, CheckCircle2, ExternalLink, ImageIcon, ShoppingCart } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ExternalLink, ImageIcon, ShoppingCart, PartyPopper, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { ProductCard, type ProductRow } from "@/components/site/ProductCard";
@@ -318,6 +318,7 @@ function BuyDialog({ open, onOpenChange, product, tutorialUrl, packages, package
     } catch {}
   }, [user?.id, product.slug]);
   const [busy, setBusy] = useState(false);
+  const [purchaseSuccess, setPurchaseSuccess] = useState<{ count: number; total: number; orderId: string | null } | null>(null);
   const [error, setError] = useState("");
   const [couponCode, setCouponCode] = useState("");
   const [couponApplied, setCouponApplied] = useState<any>(null);
@@ -490,9 +491,8 @@ function BuyDialog({ open, onOpenChange, product, tutorialUrl, packages, package
     }
 
     playMoneyDeduct();
-    toast.success(`${done}টি কেনার অর্ডার সফল! Key পাবেন My Orders-এ।`);
+    setPurchaseSuccess({ count: done, total, orderId });
     close(false);
-    navigate({ to: "/dashboard/orders" });
   }
 
   const steps = ["Validity", "Account", "Payment"];
@@ -669,6 +669,21 @@ function BuyDialog({ open, onOpenChange, product, tutorialUrl, packages, package
           </DialogFooter>
         )}
         {tutorialUrl && <a href={/^https?:\/\//i.test(tutorialUrl) ? tutorialUrl : `https://${tutorialUrl}`} target="_blank" rel="noreferrer" className="flex w-full items-center justify-center gap-1 rounded-lg border border-primary/25 bg-primary/5 py-2.5 text-xs font-semibold text-primary">📖 Setup Details <ExternalLink className="h-3 w-3" /></a>}
+      </DialogContent>
+    </Dialog>
+    <Dialog open={!!purchaseSuccess} onOpenChange={(v) => { if (!v) setPurchaseSuccess(null); }}>
+      <DialogContent className="max-w-sm overflow-hidden text-center">
+        <div className="relative mx-auto mt-2 flex h-28 w-28 items-center justify-center rounded-full bg-emerald-500/10">
+          <span className="absolute inset-0 animate-ping rounded-full border-2 border-emerald-500/25" />
+          <PartyPopper className="h-14 w-14 animate-[bounce_1.2s_ease-in-out_infinite] text-emerald-500" />
+          <Sparkles className="absolute -right-2 top-1 h-7 w-7 animate-pulse text-amber-500" />
+          <Sparkles className="absolute -left-2 bottom-2 h-6 w-6 animate-ping text-primary" />
+        </div>
+        <DialogHeader><DialogTitle className="text-center text-2xl">Thank You for Your Purchase!</DialogTitle></DialogHeader>
+        <p className="text-sm leading-6 text-muted-foreground">আপনার কেনাকাটার জন্য ধন্যবাদ! আপনার অর্ডার সফলভাবে সম্পন্ন হয়েছে। Key ও Access My Orders-এ পাবেন।</p>
+        {purchaseSuccess && <div className="rounded-xl bg-muted/70 p-3 text-sm"><div className="flex justify-between"><span className="text-muted-foreground">Items</span><b>{purchaseSuccess.count}</b></div><div className="mt-1 flex justify-between"><span className="text-muted-foreground">Total paid</span><b>{money(purchaseSuccess.total, cur)}</b></div>{purchaseSuccess.orderId && <p className="mt-2 break-all text-left text-[11px] text-muted-foreground">Order ID: #{purchaseSuccess.orderId.slice(0, 8)}</p>}</div>}
+        <Button className="w-full" onClick={() => { setPurchaseSuccess(null); navigate({ to: "/dashboard/orders" }); }}>View My Orders</Button>
+        <Button variant="ghost" className="w-full" onClick={() => setPurchaseSuccess(null)}>Continue Shopping</Button>
       </DialogContent>
     </Dialog>
     <Dialog open={minDepositOpen} onOpenChange={setMinDepositOpen}>
