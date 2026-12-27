@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { LockKeyhole, RotateCcw, ArrowLeft, Home, CheckCircle2, Crown, ShieldCheck } from "lucide-react";
+import { LockKeyhole, RotateCcw, ArrowLeft, Home, CheckCircle2, Crown, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { supplierResetKeyAction, canCurrentUserUseResetKey, requestResetDevicePremiumAccess } from "@/lib/admin.functions";
 import { PageHeader } from "@/components/site/SiteLayout";
 import { Button } from "@/components/ui/button";
@@ -154,18 +154,33 @@ function ResetKeyPage() {
         <p className="text-sm text-muted-foreground">Reset Devices ব্যবহার করতে Premium access লাগবে। Request পাঠালে Admin approve করলে নির্দিষ্ট সময়ের জন্য access চালু হবে।</p>
         <Button className="w-full" disabled={requestBusy} onClick={() => void submitAccessRequest()}><ShieldCheck className="mr-2 h-4 w-4" /> {requestBusy ? "Sending request..." : "Request for Reset Premium Access"}</Button>
         {requestMessage && <p className="text-sm text-muted-foreground">{requestMessage}</p>}
-      </div> : <><div className="panel space-y-3 p-4">
-        <div className="flex items-center gap-2 font-semibold"><LockKeyhole className="h-5 w-5 text-primary" /> Select hack</div>
-        <select aria-label="Select hack" className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm" value={providerId} disabled={providerOptions.length === 0} onChange={(e) => setProviderId(e.target.value)}>
+      </div> : <><div className="group relative isolate overflow-hidden rounded-3xl border border-primary/20 bg-gradient-to-br from-card via-card to-primary/10 p-5 shadow-xl shadow-primary/5">
+        <div className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full bg-primary/15 blur-3xl transition-all duration-700 group-hover:bg-primary/25" />
+        <div className="pointer-events-none absolute -bottom-16 -left-12 h-36 w-36 rounded-full bg-violet-500/10 blur-3xl" />
+        <div className="relative space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-primary shadow-inner"><LockKeyhole className="h-5 w-5" /></div>
+            <div><div className="flex items-center gap-1.5 font-bold tracking-tight">Reset Control <Sparkles className="h-4 w-4 animate-pulse text-amber-500" /></div><p className="mt-0.5 text-[11px] text-muted-foreground">Choose a product and manage your key</p></div>
+          </div>
+          <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-600">SECURE</span>
+        </div>
+        <div className="space-y-2">
+          <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Select product</label>
+          <select aria-label="Select hack" className="h-12 w-full rounded-xl border border-primary/20 bg-background/80 px-3 text-sm font-medium shadow-sm outline-none transition-all duration-300 focus:border-primary focus:ring-4 focus:ring-primary/10" value={providerId} disabled={providerOptions.length === 0} onChange={(e) => setProviderId(e.target.value)}>
           <option value="">{loadingProviders ? "Saved list ready — refreshing supplier list..." : "Select hack name"}</option>
           {providerOptions.map((provider) => <option key={provider.id} value={String(provider.id)}>{provider.name}</option>)}
         </select>
-        <Input placeholder="Customer key" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" />
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="outline" disabled={busy || !providerId || !key.trim()} onClick={() => void run("check_key")}><CheckCircle2 className="mr-2 h-4 w-4" /> Check</Button>
-          <Button disabled={busy || loadingProviders || !providerId || !key.trim()} onClick={() => setConfirmResetOpen(true)}><RotateCcw className="mr-2 h-4 w-4" /> Reset</Button>
+        <div className="space-y-2">
+          <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Customer key</label>
+          <Input className="h-12 rounded-xl border-primary/20 bg-background/80 shadow-sm transition-all focus-visible:ring-4 focus-visible:ring-primary/10" placeholder="Enter your customer key" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" />
         </div>
-        
+        <div className="grid grid-cols-2 gap-3 pt-1">
+          <Button variant="outline" className="h-12 rounded-xl border-primary/25 bg-background/70 font-semibold shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary hover:bg-primary/5 hover:shadow-lg hover:shadow-primary/10" disabled={busy || !providerId || !key.trim()} onClick={() => void run("check_key")}><CheckCircle2 className="mr-2 h-4 w-4" /> Check Key</Button>
+          <Button className="h-12 rounded-xl bg-gradient-to-r from-primary to-violet-600 font-semibold text-primary-foreground shadow-lg shadow-primary/20 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-primary/30 active:translate-y-0" disabled={busy || loadingProviders || !providerId || !key.trim()} onClick={() => setConfirmResetOpen(true)}><Zap className="mr-2 h-4 w-4" /> Reset Key</Button>
+        </div>
+        <p className="flex items-center justify-center gap-1.5 pt-1 text-[10px] text-muted-foreground"><ShieldCheck className="h-3 w-3 text-emerald-500" /> Secure key processing</p>
+        </div>
       </div>
       {result && <section className={`panel p-4 ${result.status === "success" ? "border-emerald-500/30" : "border-destructive/30"}`}><h2 className="font-semibold">Result</h2><p className="mt-2 text-sm">{result.msg || result.status || "Request processed"}</p></section>}</>}
       <Dialog open={confirmResetOpen} onOpenChange={setConfirmResetOpen}>
