@@ -57,7 +57,7 @@ export function ProductCard({
 
 
   return (
-    <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/80 shadow-sm shadow-black/[0.03] transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/[0.08]">
+    <article className="product-card-enter group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/80 shadow-sm shadow-black/[0.03] transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/[0.08]">
       <Link to="/products/$slug" params={{ slug: product.slug }} onClick={rememberListPosition} className="block">
         <div className="relative aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-muted/70 via-surface-2 to-primary/10">
           {product.image_url && !imageFailed ? (
@@ -67,7 +67,7 @@ export function ProductCard({
           )}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/45 via-black/10 to-transparent" />
           <div className="absolute left-2 top-2 flex flex-wrap gap-1.5 sm:left-3 sm:top-3">
-            {maintenance && <Badge variant="destructive">Maintenance</Badge>}
+            {maintenance ? <Badge variant="destructive" className="status-badge status-badge-maintenance gap-1.5 border border-red-300/20 bg-red-500/90 text-white shadow-lg shadow-red-950/20"><span className="status-dot status-dot-maintenance" />Maintenance</Badge> : <Badge className="status-badge status-badge-online gap-1.5 border border-emerald-300/20 bg-emerald-500/90 text-white shadow-lg shadow-emerald-950/20"><span className="status-dot status-dot-online" />Online</Badge>}
             {product.is_featured && (
               <Badge className="bg-primary text-primary-foreground">Featured</Badge>
             )}
