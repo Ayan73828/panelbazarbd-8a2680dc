@@ -1746,23 +1746,12 @@ async function handleCallback(cq: any) {
     if (!k) return screen(chatId, cq.message?.message_id, "প্যাকেজটি পাওয়া যায়নি।", { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Shop", callback_data: "menu:products" }, "primary")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
     const productId = String((k as any).product_id ?? "");
     const basePrice = telegramEffectivePackagePrice(user, k, pricing);
-    const couponApplied = !purchaseOff && checkoutState.state === "telegram_coupon_applied"
-      && checkoutState.data?.user_id === user.id && checkoutState.data?.package_id === id;
-    const couponDiscount = couponApplied ? Number(checkoutState.data?.discount ?? 0) : 0;
-    const total = couponApplied ? Number(checkoutState.data?.total ?? basePrice) : basePrice;
-    const tutorialUrl = safeTelegramUrl((k as any).products?.setup_tutorial_url);
     const rows: any[] = [];
     if (!purchaseOff) {
-      rows.push([premiumButton({ text: `✅ Buy now · ${dualMoney(total)}`, callback_data: `b:${k.id}` }, "success")]);
-      rows.push([premiumButton({ text: couponApplied ? "🗑️ Remove Coupon" : "🎟️ Apply Coupon", callback_data: (couponApplied ? "couponremove:" : "couponapply:") + k.id })]);
+      rows.push([premiumButton({ text: "✅ Buy Now", callback_data: `b:${k.id}` }, "success")]);
     }
-    if (tutorialUrl) rows.push([{ text: "📖 Setup Tutorial", url: tutorialUrl }]);
-    rows.push([premiumButton({ text: "⬅️ Back to Shop", callback_data: `p:${productId}` }, "primary")]);
-    rows.push([premiumButton({ text: "🛍️ Back to Products", callback_data: "menu:products" })]);
-    rows.push([premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" })]);
-    const priceText = couponApplied
-      ? `দাম: <s>${dualMoney(basePrice)}</s>\nCoupon discount: <b>−${dualMoney(couponDiscount)}</b>\nPayable: <b>${dualMoney(total)}</b>`
-      : `দাম: <b>${basePrice > 0 ? dualMoney(basePrice) : "Price not set"}</b>`;
+    rows.push([premiumButton({ text: "⬅️ Back to Product", callback_data: `p:${productId}` }, "primary")]);
+    const priceText = `দাম: <b>${basePrice > 0 ? dualMoney(basePrice) : "Price not set"}</b>`;
     const purchaseNotice = purchaseOff ? "\n\n🛑 <b>Purchase সাময়িকভাবে বন্ধ আছে।</b> Add Money/Deposit করা যাবে, কিন্তু এখন Buy Now করা যাবে না।" : "";
     return screen(chatId, cq.message?.message_id, `কিনবেন?\n<b>${esc(k.products?.name)} — ${esc(k.name)}</b>\n${priceText}\nব্যালেন্স: ${tk(user.balance)}${purchaseNotice}`, { inline_keyboard: rows });
   }
