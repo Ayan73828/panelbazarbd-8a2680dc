@@ -866,7 +866,7 @@ async function getIndianPaymentTelegramUrl(user: any, chatId: number): Promise<s
   const { data, error } = await db.from("site_settings").select("value").eq("key", "telegram_username").maybeSingle();
   if (error) console.error("Indian payment Telegram contact setting lookup failed", error);
   const username = String(data?.value ?? "").trim().replace(/^@/, "");
-  if (!username) return "https://t.me/";
+  if (!username) return "";
   const telegramUser = String(user?.username ?? "").trim();
   const message = [
     "Hello Panel Bazar, I want to make a deposit using Indian Payment / UPI. Please help me with the payment process.",
@@ -878,14 +878,16 @@ async function getIndianPaymentTelegramUrl(user: any, chatId: number): Promise<s
 
 async function showFundAmounts(chatId: number, user: any, _method = "", messageId?: number) {
   const balanceLine = `💳 Current Balance: ${dualMoney(user.balance)}`;
+  const indianPaymentUrl = await getIndianPaymentTelegramUrl(user, chatId);
+  const rows: any[] = [
+    [{ text: "🟣 bKash", callback_data: "fundmethod:bkash" }],
+    [{ text: "🟠 Nagad", callback_data: "fundmethod:nagad" }],
+  ];
+  if (indianPaymentUrl) rows.push([{ text: "🇮🇳 Indian Payment / UPI", url: indianPaymentUrl }]);
+  rows.push([{ text: "⬅️ Back to Main Menu", callback_data: "menu:home" }]);
   return screen(chatId, messageId,
     `💰 ━━ <b>ADD BALANCE</b> ━━ 💰\n\n${balanceLine}\n\nPayment method বেছে নিন:`,
-    { inline_keyboard: [
-      [{ text: "🟣 bKash", callback_data: "fundmethod:bkash" }],
-      [{ text: "🟠 Nagad", callback_data: "fundmethod:nagad" }],
-      [{ text: "🇮🇳 Indian Payment / UPI", url: await getIndianPaymentTelegramUrl(user, chatId) }],
-      [{ text: "⬅️ Back to Main Menu", callback_data: "menu:home" }],
-    ] });
+    { inline_keyboard: rows });
 }
 
 async function showTelegramDepositAmounts(chatId: number, user: any, method: "bkash" | "nagad", messageId?: number) {
