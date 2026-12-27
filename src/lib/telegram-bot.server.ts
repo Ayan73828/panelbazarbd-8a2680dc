@@ -778,7 +778,7 @@ async function handleUpdateInternal(u: any) {
       const normalizedPrompt = normalizeTelegramCatalogName(prompt);
       const normalizedAiAnswer = normalizeTelegramCatalogName(answer);
       const purchaseSearchText = normalizedPrompt + normalizedAiAnswer;
-      const purchaseIntent = /\b(buy|order|purchase|get|take|want|need)\b/i.test(prompt) || /নিব|কিনব|কিনতে চাই|নিতে চাই|অর্ডার করব|কিনে দাও|নিতে চাচ্ছি|কিনতে চাচ্ছি/.test(prompt);
+      const purchaseIntent = /\b(buy|order|purchase|get|take|want|need)\b/i.test(prompt) || /নিব|কিনব|কিনতে চাই|নিতে চাই|অর্ডার করব|কিনে দাও|নিতে চাচ্ছি|কিনতে চাচ্ছি|nite chai|kinte chai|nibo|kinbo|order dite chai/i.test(prompt);
       const productScores = (catalogProducts ?? []).map((product: any) => {
         const name = normalizeTelegramCatalogName(product.name);
         if (name.length < 5) return { product, score: 0 };
