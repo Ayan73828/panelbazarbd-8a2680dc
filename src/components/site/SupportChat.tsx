@@ -5,7 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useSettings } from "@/hooks/useSite";
 import { tgLink, waLink } from "@/lib/site";
 
-type ChatMessage = { from: "bot" | "user" | "agent"; text: string; id?: string; audioUrl?: string };
+type ChatMessage = { from: "bot" | "user" | "agent"; text: string; id?: string; audioUrl?: string; audioOnly?: boolean };
 type ChatMode = "chooser" | "ai" | "agent";
 type Flow = "issue" | "payment_details" | "expired_details" | "general_details" | "pending" | "done";
 const agents = ["রাকিব", "মিরাজ", "মীরা", "মাহি"];
@@ -79,7 +79,7 @@ export function SupportChat() {
   const [pendingTicket, setPendingTicket] = useState<{ subject: string; message: string } | null>(null);
   const [pendingDueAt, setPendingDueAt] = useState<number | null>(null);
   const AI_SESSION_KEY = "panelbazarbd_ai_support_session_v1";
-  const AI_SESSION_TIMEOUT_MS = 8 * 60 * 1000;
+  const AI_SESSION_TIMEOUT_MS = 60 * 60 * 1000;
 
   useEffect(() => {
     try {
@@ -430,7 +430,7 @@ export function SupportChat() {
     setMessages([{ from: "bot", text: greeting(agent) }]);
   };
 
-  const generateVoiceReply = async (messageId: string, replyText: string) => {
+  const generateVoiceReply = async (replyText: string): Promise<string | null> => {
     try {
       const response = await fetch("/api/public/support/voice", {
         method: "POST",
@@ -438,14 +438,15 @@ export function SupportChat() {
         body: JSON.stringify({ text: replyText }),
       });
       const result = await response.json() as { ok?: boolean; audio?: string; mimeType?: string };
-      if (!response.ok || !result.audio) return;
+      if (!response.ok || !result.audio) return null;
       const binary = atob(result.audio);
       const bytes = new Uint8Array(binary.length);
       for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
       const audioUrl = URL.createObjectURL(new Blob([bytes], { type: result.mimeType || "audio/wav" }));
-      setMessages((current) => current.map((message) => message.id === messageId ? { ...message, audioUrl } : message));
+      return audioUrl;
     } catch (error) {
       console.error("Website AI voice reply unavailable", error);
+      return null;
     }
   };
 
@@ -461,7 +462,7 @@ export function SupportChat() {
         setMessages((current) => [...current, { from: "bot", text: result.error || "ভয়েস মেসেজ বুঝতে পারিনি। আবার চেষ্টা করুন।" }]);
         return;
       }
-      await submitMessage(undefined, result.text.trim());
+      await submitMessage(undefined, result.text.trim(), true);
     } catch {
       setMessages((current) => [...current, { from: "bot", text: "ভয়েস মেসেজ পাঠানো যায়নি। Microphone permission ও internet connection পরীক্ষা করে আবার চেষ্টা করুন।" }]);
     } finally {
@@ -513,7 +514,7 @@ export function SupportChat() {
     setBusy(false);
   };
 
-  const submitMessage = async (event?: FormEvent<HTMLFormElement>, forcedText?: string) => {
+  const submitMessage = async (event?: FormEvent<HTMLFormElement>, forcedText?: string, voiceInput = false) => {
     event?.preventDefault();
     const value = forcedText?.trim() || text.trim() || (attachment ? "আমি সমস্যার একটি ছবি/স্ক্রিনশট সংযুক্ত করেছি। ছবিটি দেখে সাহায্য করুন।" : "");
     if (!value || busy || flow === "done") return;
@@ -593,9 +594,15 @@ export function SupportChat() {
       const ticketFlowRequested = Boolean(result.readyForTicket);
       if (!ticketFlowRequested) {
         const replyId = "ai-reply-" + Date.now();
-        setMessages((current) => [...current, { from: "bot", id: replyId, text: result.reply! }]);
+        if (voiceInput) {
+          const audioUrl = await generateVoiceReply(result.reply!);
+          setMessages((current) => [...current, audioUrl
+            ? { from: "bot", id: replyId, text: result.reply!, audioUrl, audioOnly: true }
+            : { from: "bot", id: replyId, text: result.reply! }]);
+        } else {
+          setMessages((current) => [...current, { from: "bot", id: replyId, text: result.reply! }]);
+        }
         playPremiumReplySound();
-        void generateVoiceReply(replyId, result.reply!);
       }
       if (ticketFlowRequested) {
         if (!user?.id) {
@@ -645,8 +652,14 @@ export function SupportChat() {
         }
         const ticketReply = `ধন্যবাদ! আপনার Support Ticket এখনই খোলা হয়েছে। Ticket ID: ${ticketResult.ticketId}। আপনার তথ্য Support Team-এর কাছে পাঠানো হয়েছে। এই AI chat বন্ধ করা হচ্ছে।`;
         const ticketReplyId = "ai-ticket-" + Date.now();
-        setMessages([...nextMessages, { from: "bot", id: ticketReplyId, text: ticketReply }]);
-        void generateVoiceReply(ticketReplyId, ticketReply);
+        if (voiceInput) {
+          const audioUrl = await generateVoiceReply(ticketReply);
+          setMessages([...nextMessages, audioUrl
+            ? { from: "bot", id: ticketReplyId, text: ticketReply, audioUrl, audioOnly: true }
+            : { from: "bot", id: ticketReplyId, text: ticketReply }]);
+        } else {
+          setMessages([...nextMessages, { from: "bot", id: ticketReplyId, text: ticketReply }]);
+        }
         setFlow("done");
         setPendingTicket(null);
         setPendingDueAt(null);
@@ -699,7 +712,7 @@ export function SupportChat() {
         </> : <>
           <div className="flex-1 space-y-3 overflow-y-auto p-3" aria-live="polite">
             <div className="rounded-lg bg-muted/70 px-3 py-2 text-[11px] text-muted-foreground">আপনি AI Support Assistant-এর সঙ্গে কথা বলছেন।</div>
-            {messages.map((message, index) => <div key={message.id || index} className={`flex ${message.from === "user" ? "justify-end" : "justify-start"}`}><div className={`max-w-[88%] space-y-2 rounded-2xl px-3 py-2 text-sm ${message.from === "user" ? "rounded-br-sm bg-primary text-primary-foreground" : "rounded-bl-sm bg-muted text-foreground"}`}><p className="whitespace-pre-wrap break-words">{message.text}</p>{message.audioUrl && <audio controls preload="none" src={message.audioUrl} className="h-9 w-full max-w-[240px]" aria-label="AI voice reply" />}</div></div>)}
+            {messages.map((message, index) => <div key={message.id || index} className={`flex ${message.from === "user" ? "justify-end" : "justify-start"}`}><div className={`max-w-[88%] space-y-2 rounded-2xl px-3 py-2 text-sm ${message.from === "user" ? "rounded-br-sm bg-primary text-primary-foreground" : "rounded-bl-sm bg-muted text-foreground"}`}>{(!message.audioOnly || !message.audioUrl) && <p className="whitespace-pre-wrap break-words">{message.text}</p>}{message.audioUrl && <audio controls preload="none" src={message.audioUrl} className="h-9 w-full max-w-[240px]" aria-label="AI voice reply" />}</div></div>)}
             {(busy || transcribing) && <div className="flex justify-start" role="status" aria-label={transcribing ? "Transcribing voice" : "AI is typing"}><div className="flex items-center gap-1.5 rounded-2xl rounded-bl-sm bg-muted px-4 py-3 text-muted-foreground"><span className="sr-only">{transcribing ? "ভয়েস বোঝা হচ্ছে" : "উত্তর তৈরি হচ্ছে"}</span><span className="h-2 w-2 animate-bounce rounded-full bg-current [animation-delay:-0.3s]" /><span className="h-2 w-2 animate-bounce rounded-full bg-current [animation-delay:-0.15s]" /><span className="h-2 w-2 animate-bounce rounded-full bg-current" /></div></div>}<div ref={bottomRef} />
           </div>
           {recording && <div className="border-t border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-600 animate-pulse">● ভয়েস রেকর্ড হচ্ছে — বন্ধ করতে মাইক্রোফোন বাটনে চাপ দিন</div>}
