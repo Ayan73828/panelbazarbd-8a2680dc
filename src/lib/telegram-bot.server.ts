@@ -1658,7 +1658,7 @@ async function handleCallback(cq: any) {
     if (id === "talkai") {
       await setState(chatId, "telegram_ai_chat", { ai_history: [] });
       return screen(chatId, cq.message?.message_id,
-        "🤖 <b>Talk to AI</b>\\n\\nএখন আপনার প্রশ্ন লিখে পাঠান অথবা Voice Message দিন। বাংলা, English, हिन्दी—যে ভাষায় বলবেন, AI সেই ভাষাতেই উত্তর দেবে।\\n\\n/cancel লিখলে AI Chat বন্ধ হবে।",
+        "🤖 <b>Talk to AI</b>\\n\\nআপনার সমস্যা বা জিজ্ঞাসাটি বিস্তারিতভাবে আমাদের AI Assistant-কে জানান। আপনি চাইলে টেক্সট মেসেজ লিখে অথবা ভয়েস মেসেজ পাঠিয়ে আপনার কথা জানাতে পারেন।\\n\\nআমাদের AI Assistant আপনার কথা বুঝে বাংলা, English অথবা हिन्दी—আপনার ব্যবহৃত ভাষাতেই উত্তর দেওয়ার চেষ্টা করবে।\\n\\n💬 <b>আপনার মেসেজ লিখুন অথবা 🎙️ ভয়েস মেসেজ পাঠান।"
         { inline_keyboard: [[premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
     }
     if (id === "support") return showSupport(chatId, cq.message?.message_id);
