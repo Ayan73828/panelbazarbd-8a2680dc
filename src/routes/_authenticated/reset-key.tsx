@@ -182,7 +182,7 @@ function ResetKeyPage() {
         <p className="flex items-center justify-center gap-1.5 pt-1 text-[10px] text-muted-foreground"><ShieldCheck className="h-3 w-3 text-emerald-500" /> Secure key processing</p>
         </div>
       </div>
-      {result && <section className={`panel p-4 ${result.status === "success" ? "border-emerald-500/30" : "border-destructive/30"}`}><h2 className="font-semibold">Result</h2><p className="mt-2 text-sm">{result.msg || result.status || "Request processed"}</p></section>}</>}
+      {result && <section className={`panel p-4 ${result.status === "success" ? "border-emerald-500/30" : "border-destructive/30"}`}><h2 className="font-semibold">Result</h2><p className="mt-2 text-sm">{result.msg || result.status || "Request processed"}</p></section>}
       <Dialog open={confirmResetOpen} onOpenChange={setConfirmResetOpen}>
         <DialogContent className="max-w-sm overflow-hidden text-center">
           <div className="relative mx-auto mt-2 flex h-24 w-24 items-center justify-center rounded-full bg-primary/10">
