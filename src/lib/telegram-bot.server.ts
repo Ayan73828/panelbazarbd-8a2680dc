@@ -519,7 +519,10 @@ async function handleUpdateInternal(u: any) {
       if (insertError?.code === "23505") {
         return send(chatId, "❌ এই TRX ID আগে ব্যবহার হয়েছে। নতুন/সঠিক TRX ID দিন অথবা /cancel লিখুন।");
       }
-      return send(chatId, "Payment request জমা হয়নি। আবার চেষ্টা করুন।");
+      if (insertError?.code === "P0001" || String(insertError?.message || "").includes("DEPOSIT_PENDING_WAIT")) {
+        return send(chatId, "⏳ <b>আপনার আগের Deposit Request এখনো Pending রয়েছে।</b>\n\nআপনার আগের পেমেন্ট রিকোয়েস্টটি এখনো Admin-এর পক্ষ থেকে Approve/Reject করা হয়নি। তাই একই সময়ে একাধিক পেমেন্ট রিকোয়েস্ট জমা দেওয়া যাচ্ছে না।\n\n✅ <b>আপনার করণীয়:</b>\n১. আগের Deposit Request Approve হওয়া পর্যন্ত অপেক্ষা করুন।\n২. আগেরটি Approve হলে আপনার Wallet-এ টাকা যোগ হবে; এরপর নতুন Deposit Request করতে পারবেন।\n৩. আগেরটি Reject হলে সঠিক তথ্য ও নতুন/অব্যবহৃত TRX ID দিয়ে আবার Request জমা দিতে পারবেন।\n\n<b>মনে রাখবেন:</b> আগের Request Pending থাকা অবস্থায় নতুন Request করা যাবে না। Admin-এর সিদ্ধান্ত না আসা পর্যন্ত অনুগ্রহ করে অপেক্ষা করুন।");
+      }
+      return send(chatId, "❌ <b>পেমেন্ট রিকোয়েস্ট জমা দেওয়া যায়নি।</b>\n\nআপনার রিকোয়েস্টটি সিস্টেমে সংরক্ষণ করা সম্ভব হয়নি। আপনার ব্যালেন্স থেকে টাকা কাটা হয়নি। কিছুক্ষণ পর আবার চেষ্টা করুন। সমস্যা চলতে থাকলে Support-এ যোগাযোগ করুন।");
     }
     const username = m.from.username ? "@" + m.from.username : (user.name || user.username || "Telegram user");
     const ownerChat = await telegramOwnerChatId();
