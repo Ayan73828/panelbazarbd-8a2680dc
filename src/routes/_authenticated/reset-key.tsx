@@ -211,7 +211,7 @@ function ResetKeyPage() {
           <Button className="w-full" onClick={() => setResetSuccessOpen(false)}>Done</Button>
         </DialogContent>
       </Dialog>
-      </>
+      </>}
     </div>
   );
 }
