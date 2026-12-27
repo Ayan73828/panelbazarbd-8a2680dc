@@ -749,7 +749,7 @@ async function handleUpdateInternal(u: any) {
       const purchaseIntent = /\b(buy|order|purchase|get|take)\b/i.test(prompt) || /নিব|কিনব|কিনতে চাই|নিতে চাই|অর্ডার করব|কিনে দাও/.test(prompt);
       const matchedProduct = purchaseIntent ? (catalogProducts ?? []).find((product: any) => {
         const normalizedName = normalizeTelegramCatalogName(product.name);
-        return normalizedName.length >= 3 && normalizedPrompt.includes(normalizedName);
+        return normalizedName.length >= 5 && (normalizedPrompt.includes(normalizedName) || normalizedPrompt.includes(normalizedName.slice(0, Math.min(7, normalizedName.length))));
       }) : null;
       const replyRows: any[] = [];
       if (matchedProduct) replyRows.push([premiumButton({ text: "এখান থেকে " + String(matchedProduct.name).slice(0, 45) + " নিন", callback_data: "p:" + matchedProduct.id }, "success")]);
