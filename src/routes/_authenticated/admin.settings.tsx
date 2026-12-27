@@ -185,7 +185,15 @@ function AdminSettings() {
             aria-label="Toggle Purchase Off"
           />
         </div>
-        <p className="text-sm font-medium">Status: {settings.purchase_off === "true" ? "ON — checkout disabled" : "OFF — purchases enabled"}</p>
+        <div className="flex items-center">
+          <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold tracking-wide transition-all duration-300 ${settings.purchase_off === "true" ? "border-amber-500/30 bg-amber-500/10 text-amber-600 shadow-[0_0_18px_rgba(245,158,11,0.12)]" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 shadow-[0_0_18px_rgba(16,185,129,0.12)]"}`}>
+            <span className="relative flex h-2.5 w-2.5">
+              <span className={`absolute inline-flex h-full w-full rounded-full opacity-60 animate-ping ${settings.purchase_off === "true" ? "bg-amber-500" : "bg-emerald-500"}`} />
+              <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${settings.purchase_off === "true" ? "bg-amber-500" : "bg-emerald-500"}`} />
+            </span>
+            {settings.purchase_off === "true" ? "PURCHASES PAUSED" : "PURCHASES ONLINE"}
+          </span>
+        </div>
       </section>
       <section className="panel space-y-3 p-4">
         <div className="flex items-center justify-between gap-4">
@@ -200,9 +208,15 @@ function AdminSettings() {
             aria-label="Toggle website maintenance mode"
           />
         </div>
-        <p className="text-sm font-medium">
-          Status: {settings.maintenance_mode === "true" ? "ON — visitors see maintenance page" : "OFF — website is live"}
-        </p>
+        <div className="flex items-center">
+          <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold tracking-wide transition-all duration-300 ${settings.maintenance_mode === "true" ? "border-rose-500/35 bg-rose-500/10 text-rose-600 shadow-[0_0_20px_rgba(244,63,94,0.14)]" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 shadow-[0_0_20px_rgba(16,185,129,0.14)]"}`}>
+            <span className="relative flex h-2.5 w-2.5">
+              <span className={`absolute inline-flex h-full w-full rounded-full opacity-70 animate-ping ${settings.maintenance_mode === "true" ? "bg-rose-500" : "bg-emerald-500"}`} />
+              <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${settings.maintenance_mode === "true" ? "bg-rose-500" : "bg-emerald-500"}`} />
+            </span>
+            {settings.maintenance_mode === "true" ? "MAINTENANCE MODE ACTIVE" : "WEBSITE ONLINE"}
+          </span>
+        </div>
       </section>
       <section className="panel space-y-3 p-4">
         <h2 className="font-semibold">Website logo</h2>
