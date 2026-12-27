@@ -59,6 +59,17 @@ export function SiteLayout({ children }: { children: ReactNode }) {
   ] as const;
   const orders = useMyOrders();
   const transactions = useMyTransactions();
+  const depositRequests = useQuery({
+    queryKey: ["my-deposit-decisions", user?.id],
+    enabled: !!user?.id,
+    refetchInterval: 10000,
+    refetchIntervalInBackground: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("payments").select("id,amount,status,created_at,updated_at").eq("user_id", user!.id).order("created_at", { ascending: false }).limit(100);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
   const announcements = useActiveAnnouncements();
   const supportMail = useQuery({ queryKey: ["support-mail-notifications", user?.id], enabled: !!user?.id, queryFn: async () => { const { data, error } = await supabase.from("support_mail_notifications").select("id,subject,message,created_at,read_at").eq("user_id", user!.id).order("created_at", { ascending: false }).limit(10); if (error) throw error; return data ?? []; } });
   const [selectedNotification, setSelectedNotification] = useState<{ title: string; message: string; createdAt: string } | null>(null);
@@ -101,7 +112,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>([]);
   const [loadedNotificationsStorageKey, setLoadedNotificationsStorageKey] = useState<string | null>(null);
-  const [celebration, setCelebration] = useState<{ kind: "deposit" | "purchase"; title: string; message: string; amount?: number; item?: string; id?: string } | null>(null);
+  const [celebration, setCelebration] = useState<{ kind: "deposit" | "deposit-rejected" | "purchase"; title: string; message: string; amount?: number; item?: string; id?: string } | null>(null);
   const readNotificationsStorageKey = `panelbazarbd:read-notifications:${user?.id ?? "guest"}`;
   const unreadNotificationCount = notificationItems.filter((item) => !readNotificationIds.includes(item.id)).length;
 
@@ -128,6 +139,30 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       }
     } catch {}
   }, [user?.id, transactions.data, transactions.isSuccess]);
+
+  // Show an animated rejection notice when a deposit changes from pending to rejected.
+  useEffect(() => {
+    if (!user?.id || !depositRequests.isSuccess || !depositRequests.data) return;
+    const key = `panelbazarbd:deposit-decision-status:${user.id}`;
+    const current = Object.fromEntries((depositRequests.data as any[]).map((payment) => [payment.id, payment.status]));
+    try {
+      const raw = window.localStorage.getItem(key);
+      const previous = raw ? JSON.parse(raw) as Record<string, string> : {};
+      const rejected = (depositRequests.data as any[]).find((payment) =>
+        payment.status === "rejected" &&
+        (previous[payment.id] === "pending" ||
+          (!previous[payment.id] && Date.now() - new Date(payment.updated_at ?? payment.created_at).getTime() < 2 * 60 * 60 * 1000))
+      );
+      if (rejected) setCelebration((active) => active ?? {
+        kind: "deposit-rejected",
+        title: "Deposit Rejected",
+        message: "দুঃখিত! আপনার Deposit Request টি Reject করা হয়েছে। জমা দেওয়া তথ্য/Transaction ID যাচাই করে প্রয়োজনে Support-এর সঙ্গে যোগাযোগ করুন।",
+        amount: Number(rejected.amount ?? 0),
+        id: rejected.id,
+      });
+      window.localStorage.setItem(key, JSON.stringify(current));
+    } catch {}
+  }, [user?.id, depositRequests.data, depositRequests.isSuccess]);
 
   // Track order status locally so a pending order approved while the user is away
   // can trigger its success animation when they next return.
@@ -347,14 +382,14 @@ export function SiteLayout({ children }: { children: ReactNode }) {
 
       <Dialog open={!!celebration} onOpenChange={(open) => { if (!open) setCelebration(null); }}>
         <DialogContent className="max-w-sm overflow-hidden text-center">
-          <div className={`relative mx-auto mt-2 flex h-28 w-28 items-center justify-center rounded-full ${celebration?.kind === "deposit" ? "bg-sky-500/10" : "bg-emerald-500/10"}`}>
-            <span className={`absolute inset-0 animate-ping rounded-full border-2 ${celebration?.kind === "deposit" ? "border-sky-500/25" : "border-emerald-500/25"}`} />
-            {celebration?.kind === "deposit" ? <CheckCircle2 className="h-14 w-14 animate-[pulse_1.5s_ease-in-out_infinite] text-sky-500" /> : <PartyPopper className="h-14 w-14 animate-[bounce_1.2s_ease-in-out_infinite] text-emerald-500" />}
+          <div className={`relative mx-auto mt-2 flex h-28 w-28 items-center justify-center rounded-full ${celebration?.kind === "deposit" ? "bg-sky-500/10" : celebration?.kind === "deposit-rejected" ? "bg-rose-500/10" : "bg-emerald-500/10"}`}>
+            <span className={`absolute inset-0 animate-ping rounded-full border-2 ${celebration?.kind === "deposit" ? "border-sky-500/25" : celebration?.kind === "deposit-rejected" ? "border-rose-500/25" : "border-emerald-500/25"}`} />
+            {celebration?.kind === "deposit" ? <CheckCircle2 className="h-14 w-14 animate-[pulse_1.5s_ease-in-out_infinite] text-sky-500" /> : celebration?.kind === "deposit-rejected" ? <Shield className="h-14 w-14 animate-[pulse_1.5s_ease-in-out_infinite] text-rose-500" /> : <PartyPopper className="h-14 w-14 animate-[bounce_1.2s_ease-in-out_infinite] text-emerald-500" />}
           </div>
           <DialogHeader><DialogTitle className="text-center text-2xl">{celebration?.title}</DialogTitle></DialogHeader>
           <p className="text-sm leading-6 text-muted-foreground">{celebration?.message}</p>
-          {celebration?.amount !== undefined && <div className="rounded-xl bg-muted/70 p-3"><p className="text-xs text-muted-foreground">{celebration.kind === "deposit" ? "Amount credited" : "Order total"}</p><p className="mt-1 text-2xl font-bold text-primary">{money(celebration.amount, settings.currency_symbol)}</p>{celebration.item && <p className="mt-1 text-xs text-muted-foreground">{celebration.item}</p>}</div>}
-          <Button className="w-full" onClick={() => setCelebration(null)}>{celebration?.kind === "deposit" ? "Thank You" : "Awesome!"}</Button>
+          {celebration?.amount !== undefined && <div className="rounded-xl bg-muted/70 p-3"><p className="text-xs text-muted-foreground">{celebration.kind === "deposit" ? "Amount credited" : celebration.kind === "deposit-rejected" ? "Rejected deposit amount" : "Order total"}</p><p className="mt-1 text-2xl font-bold text-primary">{money(celebration.amount, settings.currency_symbol)}</p>{celebration.item && <p className="mt-1 text-xs text-muted-foreground">{celebration.item}</p>}</div>}
+          <Button className="w-full" onClick={() => setCelebration(null)}>{celebration?.kind === "deposit" ? "Thank You" : celebration?.kind === "deposit-rejected" ? "বুঝেছি" : "Awesome!"}</Button>
         </DialogContent>
       </Dialog>
       <Dialog open={!!selectedNotification} onOpenChange={(open) => { if (!open) setSelectedNotification(null); }}><DialogContent className="max-h-[80vh] overflow-y-auto"><DialogHeader><DialogTitle>{selectedNotification?.title}</DialogTitle></DialogHeader><div className="whitespace-pre-wrap break-words text-sm leading-6">{selectedNotification?.message}</div>{selectedNotification && <p className="text-xs text-muted-foreground">{new Date(selectedNotification.createdAt).toLocaleString()}</p>}</DialogContent></Dialog>
