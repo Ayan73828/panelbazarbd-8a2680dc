@@ -1506,7 +1506,7 @@ async function handleCallback(cq: any) {
     return startManualTelegramDeposit(chatId, user, id, cq.message?.message_id);
   }
   if (kind === "fundamount" && id) {
-    const match = /^(bkash|nagad)_(\\d+(?:\\.\\d+)?)$/.exec(id);
+    const match = /^(bkash|nagad)_(\d+(?:\.\d+)?)$/.exec(id);
     if (!match) return screen(chatId, cq.message?.message_id, "সঠিক Amount নির্বাচন করুন।");
     const st = await getState(chatId);
     if (String(st.data?.deposit_user_id ?? "") !== String(user.id) || String(st.data?.deposit_method ?? "") !== match[1]) {
