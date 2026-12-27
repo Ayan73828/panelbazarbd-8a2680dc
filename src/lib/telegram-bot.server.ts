@@ -659,7 +659,7 @@ async function handleUpdateInternal(u: any) {
       const aiResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(geminiKey), {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: "You are Panel Bazar BD's helpful Telegram AI assistant. Understand and reply in the same language and script the user uses: Bengali/Bangla, English, Hindi, or naturally follow a language switch. Be friendly, accurate, concise, and useful. You may answer general questions as well as Panel Bazar questions. Never invent order, payment, account, balance, or live product data; for private account/order issues, direct the user to My Order or Support. Do not claim to have performed actions." }] },
+          systemInstruction: { parts: [{ text: "You are Panel Bazar BD's helpful Telegram AI assistant. For EVERY reply, provide two clearly separated sections in this exact order: English first, then Bangla translation. Use headings <b>🇬🇧 English</b> and <b>🇧🇩 বাংলা</b>. Keep both sections concise, natural, accurate, and equivalent in meaning. Preserve product names, numbers, prices, and technical terms. You may answer general questions and Panel Bazar questions. Never invent order, payment, account, balance, stock, or live product data; for private account/order issues, direct the user to My Order or Support. Do not claim to have performed actions. Output Telegram-safe HTML only when needed." }] },
           contents,
           generationConfig: { temperature: 0.7, maxOutputTokens: 1200 },
         }),
@@ -677,8 +677,14 @@ async function handleUpdateInternal(u: any) {
         { role: "user", parts: [{ text: prompt }] },
         { role: "model", parts: [{ text: answer }] },
       ].slice(-10);
-      await setState(chatId, "telegram_ai_chat", { ai_history: nextHistory }, st);
-      await send(chatId, (m.voice ? "🎙️ <i>" + esc(prompt.slice(0, 700)) + "</i>\\n\\n" : "") + esc(answer));
+      const previousMenuId = Number(st.data?.ai_menu_message_id ?? 0);
+      if (previousMenuId > 0) await tg("deleteMessage", { chat_id: chatId, message_id: previousMenuId }).catch(() => null);
+      await setState(chatId, "telegram_ai_chat", { ai_history: nextHistory, ai_menu_message_id: null }, st);
+      const safeAnswer = answer.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      await send(chatId, (m.voice ? "🎙️ <i>" + esc(prompt.slice(0, 700)) + "</i>\\n\\n" : "") + safeAnswer);
+      const menuResult = await send(chatId, "🏠 <b>MENU</b>", { inline_keyboard: [[premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] }, false);
+      const newMenuId = Number(menuResult?.result?.message_id ?? 0);
+      if (newMenuId > 0) await setState(chatId, "telegram_ai_chat", { ai_menu_message_id: newMenuId }, await getState(chatId));
       if (m.voice) {
         try {
           const tts = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=" + encodeURIComponent(geminiKey), {
@@ -1656,9 +1662,15 @@ async function handleCallback(cq: any) {
     if (id === "orders") return showOrders(chatId, user, false, cq.message?.message_id);
     if (id === "keys") return showOrders(chatId, user, true, cq.message?.message_id);
     if (id === "talkai") {
+      await setState(chatId, "telegram_ai_intro", { ai_history: [] });
+      return screen(chatId, cq.message?.message_id,
+        "🤖 <b>◈ TALK TO AI • 24/7 HELP ◈</b>\\n━━━━━━━━━━━━━━━━━━\\nHi! I'm your 24/7 store assistant. I can help with products, prices, stock, orders, resets &amp; payments.\\n\\n🎙️ Tap below and send your question by Voice or Text!",
+        { inline_keyboard: [[premiumButton({ text: "🤖 Talk to AI", callback_data: "menu:aiopen" }, "success")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
+    }
+    if (id === "aiopen") {
       await setState(chatId, "telegram_ai_chat", { ai_history: [] });
       return screen(chatId, cq.message?.message_id,
-        "🤖 <b>Talk to AI</b>\\n\\nআপনার সমস্যা বা জিজ্ঞাসাটি বিস্তারিতভাবে আমাদের AI Assistant-কে জানান। আপনি চাইলে টেক্সট মেসেজ লিখে অথবা ভয়েস মেসেজ পাঠিয়ে আপনার কথা জানাতে পারেন।\\n\\nআমাদের AI Assistant আপনার কথা বুঝে বাংলা, English অথবা हिन्दी—আপনার ব্যবহৃত ভাষাতেই উত্তর দেওয়ার চেষ্টা করবে।\\n\\n💬 <b>আপনার মেসেজ লিখুন অথবা 🎙️ ভয়েস মেসেজ পাঠান।</b>",
+        "🤖 <b>◈ AI ASSISTANT LIVE ◈</b>\\n━━━━━━━━━━━━━━━━━━\\n🎙️ I'm listening! Send your question by Voice or Text anytime.\\n\\n🤖 <b>◈ AI ASSISTANT LIVE ◈</b>\\n━━━━━━━━━━━━━━━━━━\\n🎙️ আমি শুনছি! যেকোনো সময় আপনার প্রশ্ন Text অথবা Voice Message-এ পাঠান।",
         { inline_keyboard: [[premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
     }
     if (id === "support") return showSupport(chatId, cq.message?.message_id);
