@@ -745,9 +745,16 @@ async function handleUpdateInternal(u: any) {
       await setState(chatId, "telegram_ai_chat", { ai_history: nextHistory }, st);
       const safeAnswer = answer.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       const answerText = (m.voice ? "🎙️ <i>" + esc(prompt.slice(0, 700)) + "</i>\n\n" : "") + safeAnswer;
-      await send(chatId, answerText, {
-        inline_keyboard: [[premiumButton({ text: "Main Menu", callback_data: "menu:home" }, "primary")]],
-      });
+      const normalizedPrompt = normalizeTelegramCatalogName(prompt);
+      const purchaseIntent = /\b(buy|order|purchase|get|take)\b/i.test(prompt) || /নিব|কিনব|কিনতে চাই|নিতে চাই|অর্ডার করব|কিনে দাও/.test(prompt);
+      const matchedProduct = purchaseIntent ? (catalogProducts ?? []).find((product: any) => {
+        const normalizedName = normalizeTelegramCatalogName(product.name);
+        return normalizedName.length >= 3 && normalizedPrompt.includes(normalizedName);
+      }) : null;
+      const replyRows: any[] = [];
+      if (matchedProduct) replyRows.push([premiumButton({ text: "এখান থেকে " + String(matchedProduct.name).slice(0, 45) + " নিন", callback_data: "p:" + matchedProduct.id }, "success")]);
+      replyRows.push([premiumButton({ text: "Main Menu", callback_data: "menu:home" }, "primary")]);
+      await send(chatId, answerText, { inline_keyboard: replyRows });
       if (m.voice) {
         try {
           const geminiKey = process.env["GEMINI_API_KEY"];
