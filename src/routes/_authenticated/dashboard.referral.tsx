@@ -13,7 +13,7 @@ export const Route = createFileRoute("/_authenticated/dashboard/referral")({
 
 function ReferralPage() {
   const { profile } = useAuth();
-  const referralLink = useMemo(() => profile?.id ? `${window.location.origin}/auth?mode=register&ref=${profile.id}` : "", [profile?.id]);
+  const referralLink = useMemo(() => profile?.id ? `${window.location.origin}/auth?mode=register&ref=${(profile as typeof profile & { referral_code?: string | null }).referral_code ?? ""}` : "", [profile?.id, (profile as typeof profile & { referral_code?: string | null } | null)?.referral_code]);
   const referrals = useQuery({
     queryKey: ["my-referrals", profile?.id],
     enabled: Boolean(profile?.id),
@@ -38,7 +38,7 @@ function ReferralPage() {
       <PageHeader title="Referral Program" description="Invite new customers and earn ৳3.20 for every successful new referral." />
       <section className="panel space-y-3 p-5">
         <p className="text-sm text-muted-foreground">Your personal referral link</p>
-        <div className="break-all rounded-xl border border-border bg-surface-2 p-3 text-sm">{referralLink || "Loading your referral link…"}</div>
+        <div className="break-all rounded-xl border border-border bg-surface-2 p-3 text-sm">{referralLink.endsWith("ref=") ? "Generating your referral code…" : referralLink}</div>
         <Button onClick={copyLink} disabled={!referralLink} className="w-full rounded-full">Copy referral link</Button>
         <p className="text-xs text-muted-foreground">Reward is added once when a new user registers through your link. Self-referrals and duplicate rewards are not allowed.</p>
       </section>
