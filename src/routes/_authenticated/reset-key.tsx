@@ -73,13 +73,13 @@ function ResetKeyPage() {
       } else {
         setProviderOptions(fallbackProviders);
         setProviderId((current) => current || String(fallbackProviders[0].id));
-        toast.info("Using saved provider list because supplier returned an empty list");
+        // Keep the saved list silently; provider lookup details are internal.
       }
     } catch (error) {
       // Keep the saved provider list usable if the supplier's provider-list endpoint is slow or unavailable.
       setProviderOptions((current) => current.length ? current : fallbackProviders);
       setProviderId((current) => current || String(fallbackProviders[0].id));
-      toast.info("Supplier provider list is unavailable. Using saved providers; Check/Reset will still contact the supplier.");
+      // Keep the saved list silently; provider lookup details are internal.
     } finally {
       setLoadingProviders(false);
     }
@@ -134,9 +134,9 @@ function ResetKeyPage() {
       const payload = response as { status?: string; msg?: string };
       setResult(payload);
       if (payload.status === "success") {
-        toast.success(payload.msg || (action === "check_key" ? "Key checked" : "Reset request completed"));
+        toast.success(action === "check_key" ? "Key check completed." : "Reset completed successfully.");
         if (action === "reset_key") setResetSuccessOpen(true);
-      } else toast.error(payload.msg || "Supplier rejected the request");
+      } else toast.error(action === "check_key" ? "Key check failed. Please verify the key and try again." : "Reset could not be completed. Please check the key and try again.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Request failed");
     } finally {
@@ -147,7 +147,7 @@ function ResetKeyPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-5 p-4 pb-28">
       <div className="flex items-center justify-between gap-2"><Button type="button" variant="outline" size="sm" onClick={() => window.history.back()}><ArrowLeft className="mr-2 h-4 w-4" /> Back</Button><Button asChild variant="ghost" size="sm"><Link to="/"><Home className="mr-2 h-4 w-4" /> Home</Link></Button></div>
-      <PageHeader title="Reset Devices" description="Premium Reseller feature. Access requires admin approval." />
+      <PageHeader title="Reset Devices" description="সহজেই আপনার Key Check ও Reset করুন।" />
       {!accessChecked ? <div className="panel p-5 text-center text-sm text-muted-foreground">Checking Premium access...</div> : !accessAllowed ? <div className="panel space-y-4 p-5 text-center">
         <Crown className="mx-auto h-10 w-10 text-primary" />
         <h2 className="text-lg font-semibold">Only for Reseller</h2>
@@ -165,7 +165,7 @@ function ResetKeyPage() {
           <Button variant="outline" disabled={busy || !providerId || !key.trim()} onClick={() => void run("check_key")}><CheckCircle2 className="mr-2 h-4 w-4" /> Check</Button>
           <Button disabled={busy || loadingProviders || !providerId || !key.trim()} onClick={() => setConfirmResetOpen(true)}><RotateCcw className="mr-2 h-4 w-4" /> Reset</Button>
         </div>
-        <p className="text-xs text-muted-foreground">Hack ID and provider details are selected automatically in the background. Reset sends a real request to the supplier.</p>
+        
       </div>
       {result && <section className={`panel p-4 ${result.status === "success" ? "border-emerald-500/30" : "border-destructive/30"}`}><h2 className="font-semibold">Result</h2><p className="mt-2 text-sm">{result.msg || result.status || "Request processed"}</p></section>}</>}
       <Dialog open={confirmResetOpen} onOpenChange={setConfirmResetOpen}>
@@ -175,8 +175,8 @@ function ResetKeyPage() {
             <RotateCcw className="h-11 w-11 animate-[spin_3s_linear_infinite] text-primary" />
           </div>
           <DialogHeader><DialogTitle className="text-center text-xl">Ready to Reset?</DialogTitle></DialogHeader>
-          <p className="text-sm leading-6 text-muted-foreground">আপনি কি নির্বাচিত Provider-এর এই Customer Key Reset করতে চান? Supplier-এ আসল Reset Request পাঠানো হবে।</p>
-          <div className="rounded-xl bg-muted/70 p-3 text-left text-xs"><p><b>Provider:</b> {providerOptions.find((x) => String(x.id) === providerId)?.name ?? providerId}</p><p className="mt-1 break-all"><b>Key:</b> {key.trim()}</p></div>
+          <p className="text-sm leading-6 text-muted-foreground">আপনি কি এই Key-টি Reset করতে চান?</p>
+          <div className="rounded-xl bg-muted/70 p-3 text-left text-xs"><b>Key:</b> {key.trim()}</div>
           <DialogFooter className="gap-2 sm:justify-center">
             <Button type="button" variant="outline" onClick={() => setConfirmResetOpen(false)}>Cancel</Button>
             <Button type="button" disabled={busy} onClick={() => { setConfirmResetOpen(false); void run("reset_key"); }}><RotateCcw className="mr-2 h-4 w-4" /> Confirm Reset</Button>
@@ -191,7 +191,7 @@ function ResetKeyPage() {
             <span className="absolute -right-1 top-1 text-amber-500"><Crown className="h-6 w-6 animate-bounce" /></span>
           </div>
           <DialogHeader><DialogTitle className="text-center text-2xl">Reset Successful!</DialogTitle></DialogHeader>
-          <p className="text-sm leading-6 text-muted-foreground">{result?.msg || "আপনার Reset Request সফলভাবে সম্পন্ন হয়েছে।"}</p>
+          <p className="text-sm leading-6 text-muted-foreground">{"আপনার Key সফলভাবে Reset হয়েছে।"}</p>
           <Button className="w-full" onClick={() => setResetSuccessOpen(false)}>Done</Button>
         </DialogContent>
       </Dialog>
