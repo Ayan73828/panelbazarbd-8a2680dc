@@ -648,7 +648,7 @@ async function handleUpdateInternal(u: any) {
           audioBinary += String.fromCharCode(...audioBytes.subarray(offset, Math.min(offset + 0x8000, audioBytes.length)));
         }
         const audioBase64 = btoa(audioBinary);
-        const transcription = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(geminiKey), {
+        const transcription = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(geminiKey), {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             contents: [{ parts: [
@@ -713,7 +713,7 @@ async function handleUpdateInternal(u: any) {
         { name: "Gemini", run: async () => {
           const key = process.env["GEMINI_API_KEY"];
           if (!key) throw new Error("GEMINI_API_KEY_MISSING");
-          const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(key), {
+          const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(key), {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: systemPrompt }] },
