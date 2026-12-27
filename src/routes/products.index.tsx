@@ -39,7 +39,31 @@ export function useAllProducts() {
         .select("*")
         .eq("is_active", true);
       if (error) throw error;
-      return data ?? [];
+      const rows = data ?? [];
+      if (rows.length === 0) return rows;
+
+      // The catalog price comes from the cheapest active package that is purchasable.
+      const { data: packageRows, error: packageError } = await supabase
+        .from("product_packages")
+        .select("product_id,price,provider_auto_api,provider_stock,provider_status")
+        .in("product_id", rows.map((p) => p.id))
+        .eq("is_active", true);
+      if (packageError) throw packageError;
+
+      const lowestByProduct = new Map<string, number>();
+      for (const pkg of packageRows ?? []) {
+        const price = Number(pkg.price);
+        const status = String(pkg.provider_status ?? "").trim().toLowerCase();
+        const unavailableStatus = ["maintenance", "under_maintenance", "under maintenance", "out_of_stock"].includes(status);
+        const outOfStock = !!pkg.provider_auto_api && pkg.provider_stock != null && Number(pkg.provider_stock) <= 0;
+        if (!Number.isFinite(price) || price <= 0 || unavailableStatus || outOfStock) continue;
+        const current = lowestByProduct.get(pkg.product_id);
+        if (current == null || price < current) lowestByProduct.set(pkg.product_id, price);
+      }
+      return rows.map((p) => ({
+        ...p,
+        lowest_package_price: lowestByProduct.get(p.id) ?? null,
+      }));
     },
     staleTime: 30_000,
   });
