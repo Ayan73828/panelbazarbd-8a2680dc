@@ -105,6 +105,30 @@ async function admin() {
   return supabaseAdmin as any;
 }
 
+async function sendTelegramManualDepositDecision(db: any, paymentId: string, decision: "OK" | "REJECTED") {
+  const { data: payment, error: paymentError } = await db.from("payments")
+    .select("id,user_id,amount,method,trx_id,status")
+    .eq("id", paymentId)
+    .maybeSingle();
+  if (paymentError) throw paymentError;
+  if (!payment) throw new Error("Reviewed deposit not found");
+  const { data: account, error: accountError } = await db.from("telegram_accounts")
+    .select("telegram_chat_id,telegram_username")
+    .eq("user_id", payment.user_id)
+    .maybeSingle();
+  if (accountError) throw accountError;
+  const targetChatId = account?.telegram_chat_id;
+  if (!targetChatId) return { sent: false, reason: "NO_TELEGRAM_ACCOUNT" };
+  const approved = decision === "OK";
+  const methodLabel = payment.method === "bkash" ? "bKash" : payment.method === "nagad" ? "Nagad" : String(payment.method);
+  const message = approved
+    ? `✅ <b>Deposit Approved!</b>\n\nআপনার ${esc(methodLabel)} Deposit সফলভাবে Approve হয়েছে।\nAmount: <b>${tk(Number(payment.amount))}</b>\nTRX ID: <code>${esc(payment.trx_id)}</code>\n\nটাকা আপনার Wallet-এ যোগ হয়েছে। ধন্যবাদ — PANEL BAZAR BD`
+    : `❌ <b>Deposit Rejected</b>\n\nআপনার ${esc(methodLabel)} Deposit Request Reject করা হয়েছে।\nAmount: <b>${tk(Number(payment.amount))}</b>\nTRX ID: <code>${esc(payment.trx_id)}</code>\n\nপ্রয়োজনে সঠিক তথ্য দিয়ে আবার চেষ্টা করুন অথবা Support-এ যোগাযোগ করুন। — PANEL BAZAR BD`;
+  const result = await tg("sendMessage", { chat_id: targetChatId, text: message, parse_mode: "HTML" });
+  if (!result?.ok) throw new Error("Telegram customer deposit notification failed");
+  return { sent: true };
+}
+
 async function sendManualDepositDecisionEmail(db: any, paymentId: string) {
   const { data: payment, error: paymentError } = await db
     .from("payments")
@@ -837,6 +861,21 @@ async function handleUpdateInternal(u: any) {
   }
 }
 
+async function getIndianPaymentTelegramUrl(user: any, chatId: number): Promise<string> {
+  const db = await admin();
+  const { data, error } = await db.from("site_settings").select("value").eq("key", "telegram_username").maybeSingle();
+  if (error) console.error("Indian payment Telegram contact setting lookup failed", error);
+  const username = String(data?.value ?? "").trim().replace(/^@/, "");
+  if (!username) return "https://t.me/";
+  const telegramUser = String(user?.username ?? "").trim();
+  const message = [
+    "Hello Panel Bazar, I want to make a deposit using Indian Payment / UPI. Please help me with the payment process.",
+    `My Telegram: ${telegramUser ? "@" + telegramUser : "Not available"}`,
+    `Telegram ID: ${chatId}`,
+  ].join("\n");
+  return `https://t.me/${encodeURIComponent(username)}?text=${encodeURIComponent(message)}`;
+}
+
 async function showFundAmounts(chatId: number, user: any, _method = "", messageId?: number) {
   const balanceLine = `💳 Current Balance: ${dualMoney(user.balance)}`;
   return screen(chatId, messageId,
@@ -844,6 +883,7 @@ async function showFundAmounts(chatId: number, user: any, _method = "", messageI
     { inline_keyboard: [
       [{ text: "🟣 bKash", callback_data: "fundmethod:bkash" }],
       [{ text: "🟠 Nagad", callback_data: "fundmethod:nagad" }],
+      [{ text: "🇮🇳 Indian Payment / UPI", url: await getIndianPaymentTelegramUrl(user, chatId) }],
       [{ text: "⬅️ Back to Main Menu", callback_data: "menu:home" }],
     ] });
 }
@@ -1043,17 +1083,13 @@ async function handleCallback(cq: any) {
     await tg("editMessageReplyMarkup", { chat_id: chatId, message_id: cq.message?.message_id, reply_markup: { inline_keyboard: [] } });
     if (data === "OK" || data === "REJECTED") {
       try {
-        const notice = await sendManualDepositDecisionEmail(db, manual[2]);
-        if (notice.sent) {
-          console.info("Manual deposit decision email accepted by Resend", { paymentId: manual[2], status: data });
-        } else {
-          console.warn("Manual deposit decision email skipped", { paymentId: manual[2], reason: notice.reason });
-        }
-      } catch (emailError) {
-        console.error("Manual deposit decision email failed", { paymentId: manual[2], error: emailError });
+        const notice = await sendTelegramManualDepositDecision(db, manual[2], data);
+        console.info("Telegram customer deposit decision notification", { paymentId: manual[2], status: data, ...notice });
+      } catch (notificationError) {
+        console.error("Telegram customer deposit decision notification failed", { paymentId: manual[2], error: notificationError });
       }
     }
-    return send(chatId, data === "OK" ? "✅ Approved and balance credited. Customer email notification processed." : data === "REJECTED" ? "❌ Rejected. Customer email notification processed." : "Already reviewed.");
+    return send(chatId, data === "OK" ? "✅ Approved and balance credited. Customer Telegram notification processed." : data === "REJECTED" ? "❌ Rejected. Customer Telegram notification processed." : "Already reviewed.");
   }
   const [resolvedUser, configuredOwnerChat, maintenanceOn] = await Promise.all([
     linkedUser(cq.from.id),
