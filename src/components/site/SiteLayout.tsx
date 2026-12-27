@@ -107,9 +107,9 @@ export function SiteLayout({ children }: { children: ReactNode }) {
 
   // Show a deposit thank-you even if the customer returns after the admin has approved it.
   useEffect(() => {
-    if (!user?.id || !txs.isSuccess || !txs.data) return;
+    if (!user?.id || !transactions.isSuccess || !transactions.data) return;
     const key = `panelbazarbd:last-deposit-popup:${user.id}`;
-    const latest = txs.data.find((tx: any) => tx.type === "deposit");
+    const latest = transactions.data.find((tx: any) => tx.type === "deposit");
     if (!latest) return;
     const latestTime = new Date(latest.created_at).getTime();
     try {
@@ -127,7 +127,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
         window.localStorage.setItem(key, String(Date.now()));
       }
     } catch {}
-  }, [user?.id, txs.data, txs.isSuccess]);
+  }, [user?.id, transactions.data, transactions.isSuccess]);
 
   // Track order status locally so a pending order approved while the user is away
   // can trigger its success animation when they next return.
