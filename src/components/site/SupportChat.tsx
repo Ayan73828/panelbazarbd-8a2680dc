@@ -643,7 +643,10 @@ export function SupportChat() {
           setMessages((current) => [...current, { from: "bot", text: ticketResult.error || "Support Ticket এখন খোলা যায়নি। আপনার তথ্য রয়ে গেছে—অনুগ্রহ করে আবার চেষ্টা করুন অথবা Normal Support ব্যবহার করুন।" }]);
           return;
         }
-        setMessages([...nextMessages, { from: "bot", text: `ধন্যবাদ! আপনার Support Ticket এখনই খোলা হয়েছে। Ticket ID: ${ticketResult.ticketId}। আপনার তথ্য Support Team-এর কাছে পাঠানো হয়েছে। এই AI chat বন্ধ করা হচ্ছে।` }]);
+        const ticketReply = `ধন্যবাদ! আপনার Support Ticket এখনই খোলা হয়েছে। Ticket ID: ${ticketResult.ticketId}। আপনার তথ্য Support Team-এর কাছে পাঠানো হয়েছে। এই AI chat বন্ধ করা হচ্ছে।`;
+        const ticketReplyId = "ai-ticket-" + Date.now();
+        setMessages([...nextMessages, { from: "bot", id: ticketReplyId, text: ticketReply }]);
+        void generateVoiceReply(ticketReplyId, ticketReply);
         setFlow("done");
         setPendingTicket(null);
         setPendingDueAt(null);
