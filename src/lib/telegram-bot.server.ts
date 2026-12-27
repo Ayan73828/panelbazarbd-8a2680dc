@@ -455,6 +455,66 @@ async function handleUpdateInternal(u: any) {
   }
 
 
+  if (text === "Restart 🔁") {
+    const oldIds = Array.isArray(st.data?.recent_bot_message_ids) ? st.data.recent_bot_message_ids : [];
+    const persistentIds = new Set<number>(Array.isArray(st.data?.persistent_order_message_ids) ? st.data.persistent_order_message_ids : []);
+    // Cleanup is cosmetic: never make Restart wait for multiple Telegram delete calls.
+    void Promise.all([
+      ...oldIds.filter((message_id: number) => !persistentIds.has(message_id)).map((message_id: number) => tg("deleteMessage", { chat_id: chatId, message_id }).catch(() => undefined)),
+      tg("deleteMessage", { chat_id: chatId, message_id: m.message_id }).catch(() => undefined),
+      ...(Number.isInteger(Number(st.data?.last_start_message_id)) && Number(st.data?.last_start_message_id) > 0
+        ? [tg("deleteMessage", { chat_id: chatId, message_id: Number(st.data.last_start_message_id) }).catch(() => undefined)]
+        : []),
+    ]).catch(() => undefined);
+    await setState(chatId, "", { recent_bot_message_ids: [...persistentIds], persistent_order_message_ids: [...persistentIds], last_start_message_id: null }, st);
+    const account = user ?? await ensureTelegramAccount(m.from.id, chatId, m.from.username, m.from.first_name);
+    return welcome(chatId, account, undefined, m.from.id);
+  }
+  if (text.startsWith("/start")) {
+    const oldIds = Array.isArray(st.data?.recent_bot_message_ids) ? st.data.recent_bot_message_ids : [];
+    const persistentIds = new Set<number>(Array.isArray(st.data?.persistent_order_message_ids) ? st.data.persistent_order_message_ids : []);
+    // Remove the previous /start command too, along with the previous ordinary bot replies.
+    const previousStartMessageId = Number(st.data?.last_start_message_id);
+    if (Number.isInteger(previousStartMessageId) && previousStartMessageId > 0 && previousStartMessageId !== m.message_id) {
+      void tg("deleteMessage", { chat_id: chatId, message_id: previousStartMessageId }).catch(() => undefined);
+    }
+    // Old-message cleanup runs in the background so /start can show the menu immediately.
+    void Promise.all(oldIds
+      .filter((message_id: number) => !persistentIds.has(message_id))
+      .map((message_id: number) => tg("deleteMessage", { chat_id: chatId, message_id }).catch(() => undefined)))
+      .catch(() => undefined);
+    const payload = text.split(/\s+/)[1] ?? "";
+    const rawReferrerId = payload.startsWith("ref_") ? payload.slice(4) : "";
+    const validReferrerId = /^\d+$/.test(rawReferrerId) && Number(rawReferrerId) !== m.from.id
+      ? Number(rawReferrerId) : null;
+    // Telegram referrals are intentionally independent of the website referral system.
+    const nextData = {
+      recent_bot_message_ids: [...persistentIds],
+      persistent_order_message_ids: [...persistentIds],
+      pending_referrer_id: null,
+      pending_telegram_referrer_id: validReferrerId,
+      phone_shared: Boolean(st.data?.phone_shared),
+      last_start_message_id: m.message_id,
+    };
+    await setState(chatId, "", nextData, st);
+    void tg("deleteMessage", { chat_id: chatId, message_id: m.message_id }).catch(() => undefined);
+    const account = user ?? await ensureTelegramAccount(m.from.id, chatId, m.from.username, m.from.first_name);
+    if (validReferrerId && !st.data?.phone_shared) {
+      return send(chatId,
+        "🎁 <b>বন্ধুর Referral Link দিয়ে এসেছেন!</b>\n\nReferral নিশ্চিত করতে নিচের <b>📱 SHARE MY NUMBER</b> বাটনে নিজের Telegram নম্বর শেয়ার করুন। সফল হলে আপনার বন্ধুর account-এ ৳৫ bonus যোগ হবে।",
+        SHARE_NUMBER);
+    }
+    return welcome(chatId, account, undefined, m.from.id);
+  }
+  // Global escape commands must run before any active conversation state (e.g. deposit TRX input).
+  if (text === "/cancel") {
+    await setState(chatId, "", {
+      recent_bot_message_ids: Array.isArray(st.data?.persistent_order_message_ids) ? st.data.persistent_order_message_ids : [],
+      persistent_order_message_ids: Array.isArray(st.data?.persistent_order_message_ids) ? st.data.persistent_order_message_ids : [],
+    }, st);
+    return send(chatId, "চলমান প্রক্রিয়াটি বাতিল করা হয়েছে। Main Menu থেকে নতুন করে শুরু করুন।", MENU);
+  }
+
   if ((st.state === "reset_devices_key" || st.state === "admin_reset_devices_key") && text) {
     const allowed = await hasResetDevicesPremium(chatId, ownerChatForAdmin);
     if (!allowed) {
@@ -641,57 +701,6 @@ async function handleUpdateInternal(u: any) {
     }
     invalidateTelegramIdentity(m.from.id);
     return send(chatId, "🎉 <b>Redeem সফল!</b>\nআপনার ব্যালেন্সে <b>" + tk(Number(result.amount)) + "</b> যোগ হয়েছে।\nবর্তমান ব্যালেন্স: <b>" + tk(Number(result.balance)) + "</b>", MENU);
-  }
-  if (text === "Restart 🔁") {
-    const oldIds = Array.isArray(st.data?.recent_bot_message_ids) ? st.data.recent_bot_message_ids : [];
-    const persistentIds = new Set<number>(Array.isArray(st.data?.persistent_order_message_ids) ? st.data.persistent_order_message_ids : []);
-    // Cleanup is cosmetic: never make Restart wait for multiple Telegram delete calls.
-    void Promise.all([
-      ...oldIds.filter((message_id: number) => !persistentIds.has(message_id)).map((message_id: number) => tg("deleteMessage", { chat_id: chatId, message_id }).catch(() => undefined)),
-      tg("deleteMessage", { chat_id: chatId, message_id: m.message_id }).catch(() => undefined),
-      ...(Number.isInteger(Number(st.data?.last_start_message_id)) && Number(st.data?.last_start_message_id) > 0
-        ? [tg("deleteMessage", { chat_id: chatId, message_id: Number(st.data.last_start_message_id) }).catch(() => undefined)]
-        : []),
-    ]).catch(() => undefined);
-    await setState(chatId, "", { recent_bot_message_ids: [...persistentIds], persistent_order_message_ids: [...persistentIds], last_start_message_id: null }, st);
-    const account = user ?? await ensureTelegramAccount(m.from.id, chatId, m.from.username, m.from.first_name);
-    return welcome(chatId, account, undefined, m.from.id);
-  }
-  if (text.startsWith("/start")) {
-    const oldIds = Array.isArray(st.data?.recent_bot_message_ids) ? st.data.recent_bot_message_ids : [];
-    const persistentIds = new Set<number>(Array.isArray(st.data?.persistent_order_message_ids) ? st.data.persistent_order_message_ids : []);
-    // Remove the previous /start command too, along with the previous ordinary bot replies.
-    const previousStartMessageId = Number(st.data?.last_start_message_id);
-    if (Number.isInteger(previousStartMessageId) && previousStartMessageId > 0 && previousStartMessageId !== m.message_id) {
-      void tg("deleteMessage", { chat_id: chatId, message_id: previousStartMessageId }).catch(() => undefined);
-    }
-    // Old-message cleanup runs in the background so /start can show the menu immediately.
-    void Promise.all(oldIds
-      .filter((message_id: number) => !persistentIds.has(message_id))
-      .map((message_id: number) => tg("deleteMessage", { chat_id: chatId, message_id }).catch(() => undefined)))
-      .catch(() => undefined);
-    const payload = text.split(/\s+/)[1] ?? "";
-    const rawReferrerId = payload.startsWith("ref_") ? payload.slice(4) : "";
-    const validReferrerId = /^\d+$/.test(rawReferrerId) && Number(rawReferrerId) !== m.from.id
-      ? Number(rawReferrerId) : null;
-    // Telegram referrals are intentionally independent of the website referral system.
-    const nextData = {
-      recent_bot_message_ids: [...persistentIds],
-      persistent_order_message_ids: [...persistentIds],
-      pending_referrer_id: null,
-      pending_telegram_referrer_id: validReferrerId,
-      phone_shared: Boolean(st.data?.phone_shared),
-      last_start_message_id: m.message_id,
-    };
-    await setState(chatId, "", nextData, st);
-    void tg("deleteMessage", { chat_id: chatId, message_id: m.message_id }).catch(() => undefined);
-    const account = user ?? await ensureTelegramAccount(m.from.id, chatId, m.from.username, m.from.first_name);
-    if (validReferrerId && !st.data?.phone_shared) {
-      return send(chatId,
-        "🎁 <b>বন্ধুর Referral Link দিয়ে এসেছেন!</b>\n\nReferral নিশ্চিত করতে নিচের <b>📱 SHARE MY NUMBER</b> বাটনে নিজের Telegram নম্বর শেয়ার করুন। সফল হলে আপনার বন্ধুর account-এ ৳৫ bonus যোগ হবে।",
-        SHARE_NUMBER);
-    }
-    return welcome(chatId, account, undefined, m.from.id);
   }
   if (st.state === "admin_support_reply" && text) {
     const supportOperatorChatId = (await privateSetting("telegram_chat_id")) || process.env["TELEGRAM_OWNER_CHAT_ID"] || process.env["TELEGRAM_SUPPORT_CHAT_ID"] || process.env["SUPPORT_TELEGRAM_CHAT_ID"] || process.env["TELEGRAM_CHAT_ID"] || "";
