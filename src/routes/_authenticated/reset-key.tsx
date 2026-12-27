@@ -6,6 +6,7 @@ import { LockKeyhole, RotateCcw, ArrowLeft, Home, CheckCircle2, Crown, ShieldChe
 import { supplierResetKeyAction, canCurrentUserUseResetKey, requestResetDevicePremiumAccess } from "@/lib/admin.functions";
 import { PageHeader } from "@/components/site/SiteLayout";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
 type Provider = { id: number; name: string };
@@ -58,6 +59,8 @@ function ResetKeyPage() {
   const [loadingProviders, setLoadingProviders] = useState(true);
   const [providerOptions, setProviderOptions] = useState<Provider[]>(fallbackProviders);
   const [result, setResult] = useState<{ status?: string; msg?: string } | null>(null);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [resetSuccessOpen, setResetSuccessOpen] = useState(false);
 
   const loadProviders = async () => {
     setLoadingProviders(true);
@@ -130,8 +133,10 @@ function ResetKeyPage() {
       } });
       const payload = response as { status?: string; msg?: string };
       setResult(payload);
-      if (payload.status === "success") toast.success(payload.msg || (action === "check_key" ? "Key checked" : "Reset request completed"));
-      else toast.error(payload.msg || "Supplier rejected the request");
+      if (payload.status === "success") {
+        toast.success(payload.msg || (action === "check_key" ? "Key checked" : "Reset request completed"));
+        if (action === "reset_key") setResetSuccessOpen(true);
+      } else toast.error(payload.msg || "Supplier rejected the request");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Request failed");
     } finally {
@@ -158,11 +163,38 @@ function ResetKeyPage() {
         <Input placeholder="Customer key" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" />
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" disabled={busy || !providerId || !key.trim()} onClick={() => void run("check_key")}><CheckCircle2 className="mr-2 h-4 w-4" /> Check</Button>
-          <Button disabled={busy || loadingProviders || !providerId || !key.trim()} onClick={() => void run("reset_key")}><RotateCcw className="mr-2 h-4 w-4" /> Reset</Button>
+          <Button disabled={busy || loadingProviders || !providerId || !key.trim()} onClick={() => setConfirmResetOpen(true)}><RotateCcw className="mr-2 h-4 w-4" /> Reset</Button>
         </div>
         <p className="text-xs text-muted-foreground">Hack ID and provider details are selected automatically in the background. Reset sends a real request to the supplier.</p>
       </div>
-      {result && <section className="panel p-4"><h2 className="font-semibold">Result</h2><p className="mt-2 text-sm">{result.msg || result.status || "Request processed"}</p></section>}</>}
+      {result && <section className={`panel p-4 ${result.status === "success" ? "border-emerald-500/30" : "border-destructive/30"}`}><h2 className="font-semibold">Result</h2><p className="mt-2 text-sm">{result.msg || result.status || "Request processed"}</p></section>}</>}
+      <Dialog open={confirmResetOpen} onOpenChange={setConfirmResetOpen}>
+        <DialogContent className="max-w-sm overflow-hidden text-center">
+          <div className="relative mx-auto mt-2 flex h-24 w-24 items-center justify-center rounded-full bg-primary/10">
+            <span className="absolute inset-0 animate-ping rounded-full border border-primary/25" />
+            <RotateCcw className="h-11 w-11 animate-[spin_3s_linear_infinite] text-primary" />
+          </div>
+          <DialogHeader><DialogTitle className="text-center text-xl">Ready to Reset?</DialogTitle></DialogHeader>
+          <p className="text-sm leading-6 text-muted-foreground">আপনি কি নির্বাচিত Provider-এর এই Customer Key Reset করতে চান? Supplier-এ আসল Reset Request পাঠানো হবে।</p>
+          <div className="rounded-xl bg-muted/70 p-3 text-left text-xs"><p><b>Provider:</b> {providerOptions.find((x) => String(x.id) === providerId)?.name ?? providerId}</p><p className="mt-1 break-all"><b>Key:</b> {key.trim()}</p></div>
+          <DialogFooter className="gap-2 sm:justify-center">
+            <Button type="button" variant="outline" onClick={() => setConfirmResetOpen(false)}>Cancel</Button>
+            <Button type="button" disabled={busy} onClick={() => { setConfirmResetOpen(false); void run("reset_key"); }}><RotateCcw className="mr-2 h-4 w-4" /> Confirm Reset</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={resetSuccessOpen} onOpenChange={setResetSuccessOpen}>
+        <DialogContent className="max-w-sm overflow-hidden text-center">
+          <div className="relative mx-auto mt-2 flex h-28 w-28 items-center justify-center rounded-full bg-emerald-500/10">
+            <span className="absolute inset-0 animate-ping rounded-full border-2 border-emerald-500/25" />
+            <CheckCircle2 className="h-14 w-14 animate-[pulse_1.5s_ease-in-out_infinite] text-emerald-500" />
+            <span className="absolute -right-1 top-1 text-amber-500"><Crown className="h-6 w-6 animate-bounce" /></span>
+          </div>
+          <DialogHeader><DialogTitle className="text-center text-2xl">Reset Successful!</DialogTitle></DialogHeader>
+          <p className="text-sm leading-6 text-muted-foreground">{result?.msg || "আপনার Reset Request সফলভাবে সম্পন্ন হয়েছে।"}</p>
+          <Button className="w-full" onClick={() => setResetSuccessOpen(false)}>Done</Button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
