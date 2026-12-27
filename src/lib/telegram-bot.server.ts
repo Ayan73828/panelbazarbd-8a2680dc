@@ -728,36 +728,7 @@ async function handleUpdateInternal(u: any) {
       const menuResult = await send(chatId, "👇", { inline_keyboard: [[premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] }, false);
       const newMenuId = Number(menuResult?.result?.message_id ?? 0);
       if (newMenuId > 0) await setState(chatId, "telegram_ai_chat", { ai_menu_message_id: newMenuId }, await getState(chatId));
-      if (m.voice) {
-        try {
-          const tts = await fetch("https://api.openai.com/v1/audio/speech", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${openaiKey}` },
-            body: JSON.stringify({
-              model: "gpt-4o-mini-tts",
-              voice: "alloy",
-              input: answer.slice(0, 2500),
-              response_format: "wav",
-            }),
-            signal: AbortSignal.timeout(60000),
-          });
-          if (tts.ok) {
-            const wav = await tts.arrayBuffer();
-            const voiceForm = new FormData();
-            voiceForm.append("chat_id", String(chatId));
-            voiceForm.append("voice", new Blob([wav], { type: "audio/wav" }), "reply.wav");
-            const voiceResult = await fetch(`https://api.telegram.org/bot${process.env["TELEGRAM_BOT_TOKEN"] || (await telegramSetting("telegram_bot_token"))}/sendVoice`, {
-              method: "POST", body: voiceForm, signal: AbortSignal.timeout(60000),
-            });
-            if (!voiceResult.ok) console.error("Telegram AI voice reply failed", voiceResult.status);
-          } else {
-            const ttsError = await tts.json().catch(() => ({})) as any;
-            console.error("Telegram AI OpenAI TTS error", ttsError?.error?.message ?? tts.status);
-          }
-        } catch (ttsError) {
-          console.error("Telegram AI TTS error", ttsError);
-        }
-      }
+      if (m.voice) console.info("Telegram AI voice reply sent as text; paid TTS disabled.");
       return;
     } catch (error) {
       console.error("Telegram AI chat failed", error);
