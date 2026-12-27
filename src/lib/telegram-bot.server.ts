@@ -748,7 +748,34 @@ async function handleUpdateInternal(u: any) {
       await send(chatId, answerText, {
         inline_keyboard: [[premiumButton({ text: "Main Menu", callback_data: "menu:home" }, "primary")]],
       });
-      if (m.voice) console.info("Telegram AI voice reply sent as text; paid TTS disabled.");
+      if (m.voice) {
+        try {
+          const geminiKey = process.env["GEMINI_API_KEY"];
+          if (!geminiKey) throw new Error("GEMINI_API_KEY_MISSING_FOR_TTS");
+          const speech = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=" + encodeURIComponent(geminiKey), {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ contents: [{ parts: [{ text: answer.replace(/[*_#]/g, " ").slice(0, 3000) }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } } } }),
+            signal: AbortSignal.timeout(60000),
+          });
+          const speechData = await speech.json().catch(() => ({})) as any;
+          if (!speech.ok) throw new Error(speechData?.error?.message ?? "GEMINI_TTS_FAILED");
+          const audioBase64 = speechData?.candidates?.[0]?.content?.parts?.find((part: any) => part?.inlineData?.data)?.inlineData?.data;
+          if (!audioBase64) throw new Error("GEMINI_TTS_EMPTY_AUDIO");
+          const pcm = Uint8Array.from(atob(String(audioBase64)), (char) => char.charCodeAt(0));
+          const wav = new Uint8Array(44 + pcm.length); const view = new DataView(wav.buffer);
+          const writeAscii = (offset: number, value: string) => { for (let i = 0; i < value.length; i++) wav[offset + i] = value.charCodeAt(i); };
+          writeAscii(0, "RIFF"); view.setUint32(4, 36 + pcm.length, true); writeAscii(8, "WAVE"); writeAscii(12, "fmt ");
+          view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, 24000, true);
+          view.setUint32(28, 48000, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); writeAscii(36, "data"); view.setUint32(40, pcm.length, true); wav.set(pcm, 44);
+          const upload = new FormData(); upload.append("chat_id", String(chatId)); upload.append("caption", "AI Voice Reply");
+          upload.append("document", new Blob([wav], { type: "audio/wav" }), "panel-bazar-ai-reply.wav");
+          const token = process.env["TELEGRAM_BOT_TOKEN"] || (await telegramSetting("telegram_bot_token"));
+          const audioResponse = await fetch("https://api.telegram.org/bot" + token + "/sendDocument", { method: "POST", body: upload, signal: AbortSignal.timeout(60000) });
+          const audioResult = await audioResponse.json().catch(() => ({})) as any;
+          if (!audioResponse.ok || !audioResult?.ok) throw new Error(audioResult?.description ?? "TELEGRAM_AUDIO_SEND_FAILED");
+          console.info("Telegram AI audio reply sent.");
+        } catch (ttsError) { console.error("Telegram AI TTS reply failed:", ttsError instanceof Error ? ttsError.message : ttsError); }
+      }
       return;
     } catch (error) {
       console.error("Telegram AI chat failed", error);
