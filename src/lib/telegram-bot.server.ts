@@ -686,7 +686,7 @@ async function handleUpdateInternal(u: any) {
       if (previousMenuId > 0) await tg("deleteMessage", { chat_id: chatId, message_id: previousMenuId }).catch(() => null);
       await setState(chatId, "telegram_ai_chat", { ai_history: nextHistory, ai_menu_message_id: null }, st);
       const safeAnswer = answer.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      await send(chatId, (m.voice ? "🎙️ <i>" + esc(prompt.slice(0, 700)) + "</i>\\n\\n" : "") + safeAnswer);
+      await send(chatId, (m.voice ? "🎙️ <i>" + esc(prompt.slice(0, 700)) + "</i>\n\n" : "") + safeAnswer);
       const menuResult = await send(chatId, "👇", { inline_keyboard: [[premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] }, false);
       const newMenuId = Number(menuResult?.result?.message_id ?? 0);
       if (newMenuId > 0) await setState(chatId, "telegram_ai_chat", { ai_menu_message_id: newMenuId }, await getState(chatId));
