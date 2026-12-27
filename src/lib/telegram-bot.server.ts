@@ -600,8 +600,8 @@ async function handleUpdateInternal(u: any) {
     await setState(chatId, "reset_devices_confirm", { ...st.data, customer_key: key });
     return send(chatId, "🔐 <b>Customer key received</b>\n\nProvider: <b>" + esc(st.data?.reset_provider_name ?? st.data?.reset_provider_id) + "</b>\nKey securely captured.\n\nএখন Check অথবা Reset নির্বাচন করুন।", {
       inline_keyboard: [
-        [{ text: "🔎 Check", callback_data: "resetdevices:check" }, { text: "♻️ Reset Devices", callback_data: "resetdevices:reset" }],
-        [{ text: "❌ Cancel", callback_data: "resetdevices:cancel" }],
+        [premiumButton({ text: "🔎 Check", callback_data: "resetdevices:check" }, "primary"), premiumButton({ text: "♻️ Reset Devices", callback_data: "resetdevices:reset" }, "success")],
+        [premiumButton({ text: "❌ Cancel", callback_data: "resetdevices:cancel" }, "danger")],
       ],
     });
   }
@@ -850,7 +850,7 @@ async function handleUpdateInternal(u: any) {
     if (photo && ownerChatId) await tg("sendPhoto", { chat_id: ownerChatId, photo, caption: ticketNotice, parse_mode: "HTML", reply_markup: keyboard });
     else if (ownerChatId) await tg("sendMessage", { chat_id: ownerChatId, text: ticketNotice, parse_mode: "HTML", reply_markup: keyboard });
     else await notifyOwner(ticketNotice + (photo ? "\nPhoto file ID: " + esc(photo) : ""));
-    return send(chatId, "✅ আপনার Support Ticket জমা হয়েছে।\nTicket ID: <code>" + shortTicketId(ticket.id) + "</code>\nAdmin-কে জানানো হয়েছে।", { inline_keyboard: [[{ text: "⬅️ Main Menu", callback_data: "menu:home" }]] });
+    return send(chatId, "✅ আপনার Support Ticket জমা হয়েছে।\nTicket ID: <code>" + shortTicketId(ticket.id) + "</code>\nAdmin-কে জানানো হয়েছে।", { inline_keyboard: [[premiumButton({ text: "⬅️ Main Menu", callback_data: "menu:home" }, "primary")]] });
   }
   if (m.contact) {
     if (!m.contact.user_id || m.contact.user_id !== m.from.id) return send(chatId, "⚠️ নিজের নম্বর SHARE MY NUMBER বাটন দিয়ে শেয়ার করুন।", SHARE_NUMBER);
@@ -1223,12 +1223,12 @@ async function handleCallback(cq: any) {
       try {
         const allowed = await hasResetDevicesPremium(chatId, ownerChatId);
         if (!allowed) return screen(chatId, cq.message?.message_id, "🔒 <b>Only for Reseller</b>\n\nReset Devices শুধু Premium Reseller ব্যবহার করতে পারবেন। Premium access পেতে Admin-এর কাছে request পাঠান।", {
-          inline_keyboard: [[{ text: "👑 Request for Reset Premium Access", callback_data: "resetdevices:request" }], [{ text: "⬅️ Main Menu", callback_data: "menu:home" }]],
+          inline_keyboard: [[premiumButton({ text: "👑 Request for Reset Premium Access", callback_data: "resetdevices:request" }, "success")], [premiumButton({ text: "⬅️ Main Menu", callback_data: "menu:home" }, "primary")]],
         });
         const providers = await getResetDeviceProviders();
         if (!providers.length) return screen(chatId, cq.message?.message_id, "Supplier থেকে কোনো reset provider পাওয়া যায়নি। পরে আবার চেষ্টা করুন।");
-        const rows = providers.map((provider) => [{ text: provider.name.slice(0, 60), callback_data: "resetdevices:provider_" + provider.id }]);
-        rows.push([{ text: "⬅️ Main Menu", callback_data: "menu:home" }]);
+        const rows = providers.map((provider) => [premiumButton({ text: "📱 " + provider.name.slice(0, 56), callback_data: "resetdevices:provider_" + provider.id }, "primary")]);
+        rows.push([premiumButton({ text: "⬅️ Main Menu", callback_data: "menu:home" }, "primary")]);
         return screen(chatId, cq.message?.message_id, "📱 <b>Reset Devices Premium</b>\n\nযে hack/provider-এর device reset করতে চান সেটি নির্বাচন করুন:", { inline_keyboard: rows });
       } catch (error) {
         console.error("Telegram reset providers/access failed", error);
@@ -1238,7 +1238,7 @@ async function handleCallback(cq: any) {
     if (id === "request") {
       try {
         const allowed = await hasResetDevicesPremium(chatId, ownerChatId);
-        if (allowed) return screen(chatId, cq.message?.message_id, "✅ আপনার Reset Devices Premium access চালু আছে।", { inline_keyboard: [[{ text: "📱 Open Reset Devices", callback_data: "resetdevices:open" }]] });
+        if (allowed) return screen(chatId, cq.message?.message_id, "✅ আপনার Reset Devices Premium access চালু আছে।", { inline_keyboard: [[premiumButton({ text: "📱 Open Reset Devices", callback_data: "resetdevices:open" }, "success")]] });
         const db = await admin();
         const { data: pending } = await db.from("reset_device_requests").select("id").eq("telegram_chat_id", chatId).eq("status", "pending").maybeSingle();
         if (pending) return screen(chatId, cq.message?.message_id, "⏳ আপনার Premium Access request ইতিমধ্যে Admin-এর কাছে পাঠানো হয়েছে। Approval-এর জন্য অপেক্ষা করুন।");
@@ -1283,7 +1283,7 @@ async function handleCallback(cq: any) {
     }
     if (id === "cancel") {
       await setState(chatId, "");
-      return screen(chatId, cq.message?.message_id, "Reset Devices বাতিল হয়েছে।", { inline_keyboard: [[{ text: "⬅️ Main Menu", callback_data: "menu:home" }]] });
+      return screen(chatId, cq.message?.message_id, "Reset Devices বাতিল হয়েছে।", { inline_keyboard: [[premiumButton({ text: "⬅️ Main Menu", callback_data: "menu:home" }, "primary")]] });
     }
     if (id === "check" || id === "reset") {
       const allowed = await hasResetDevicesPremium(chatId, ownerChatId);
@@ -1308,8 +1308,8 @@ async function handleCallback(cq: any) {
         const message = String(result.msg ?? result.message ?? result.error ?? "Supplier response received");
         if (id === "reset") await setState(chatId, "");
         return screen(chatId, cq.message?.message_id, (status.toLowerCase() === "success" ? "✅" : "ℹ️") + " <b>" + (id === "check" ? "Device Check Result" : "Reset Devices Result") + "</b>\n\nProvider: <b>" + esc(current.data?.reset_provider_name ?? providerId) + "</b>\nStatus: <b>" + esc(status) + "</b>\n" + esc(message), id === "check" ? {
-          inline_keyboard: [[{ text: "♻️ Reset Devices", callback_data: "resetdevices:reset" }], [{ text: "❌ Cancel", callback_data: "resetdevices:cancel" }]],
-        } : { inline_keyboard: [[{ text: "⬅️ Main Menu", callback_data: "menu:home" }]] });
+          inline_keyboard: [[premiumButton({ text: "♻️ Reset Devices", callback_data: "resetdevices:reset" }, "success")], [premiumButton({ text: "❌ Cancel", callback_data: "resetdevices:cancel" }, "danger")]],
+        } : { inline_keyboard: [[premiumButton({ text: "⬅️ Main Menu", callback_data: "menu:home" }, "primary")]] });
       } catch (error) {
         console.error("Telegram reset devices supplier request failed", error);
         return screen(chatId, cq.message?.message_id, "❌ Supplier request failed: " + esc(error instanceof Error ? error.message : "Unknown error"));
