@@ -804,16 +804,17 @@ async function handleUpdateInternal(u: any) {
       const normalizedPrompt = normalizeTelegramCatalogName(prompt);
       const normalizedAiAnswer = normalizeTelegramCatalogName(answer);
       const purchaseSearchText = normalizedPrompt + normalizedAiAnswer;
-      const purchaseIntent = /\b(buy|order|purchase|get|take|want|need)\b/i.test(prompt) || /নিব|কিনব|কিনতে চাই|নিতে চাই|অর্ডার করব|কিনে দাও|নিতে চাচ্ছি|কিনতে চাচ্ছি|nite chai|kinte chai|nibo|kinbo|order dite chai/i.test(prompt);
+      const purchaseIntent = /\b(buy|order|purchase|get|take|want|need|select|choose)\b/i.test(prompt) || /নিব|নেব|নিতে|নিচ্ছি|কিনব|কিনতে চাই|নিতে চাই|অর্ডার করব|কিনে দাও|নিতে চাচ্ছি|কিনতে চাচ্ছি|চয়েস করছি|চয়েস করছি|সিলেক্ট করছি|পছন্দ করছি|nite chai|nibo|nibo|kinbo|kinte chai|select kortesi|select korchi|choose kortesi|order dite chai/i.test(prompt);
       const productScores = (catalogProducts ?? []).map((product: any) => {
         const name = normalizeTelegramCatalogName(product.name);
-        if (name.length < 5) return { product, score: 0 };
+        if (name.length < 3) return { product, score: 0 };
         if (purchaseSearchText.includes(name)) return { product, score: 100 + name.length };
         const prefix = name.slice(0, Math.min(7, name.length));
         if (prefix.length >= 6 && purchaseSearchText.includes(prefix)) return { product, score: 70 + prefix.length };
         const tokens = String(product.name ?? "").toUpperCase().split(/[^A-Z0-9]+/).filter((token: string) => token.length >= 3);
         const matchedTokens = tokens.filter((token: string) => purchaseSearchText.includes(token));
-        return { product, score: matchedTokens.length ? 20 + matchedTokens.reduce((sum: number, token: string) => sum + token.length, 0) : 0 };
+        const mxAliasMatch = /(?:এম\s*এক্স?|em\s*x|\bmx\b)/i.test(prompt) && /MX\s*FF/i.test(String(product.name ?? ""));
+        return { product, score: mxAliasMatch ? 90 : (matchedTokens.length ? 20 + matchedTokens.reduce((sum: number, token: string) => sum + token.length, 0) : 0) };
       }).sort((a: any, b: any) => b.score - a.score);
       const matchedProduct = purchaseIntent && productScores[0]?.score > 0
         && (productScores.length === 1 || productScores[0].score > productScores[1].score)
@@ -821,9 +822,9 @@ async function handleUpdateInternal(u: any) {
       const digitNormalizedPrompt = prompt
         .replace(/[০-৯]/g, (digit: string) => String("০১২৩৪৫৬৭৮৯".indexOf(digit)));
       const durationSource = digitNormalizedPrompt + " " + answer;
-      const numberWords: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, ek: 1, dui: 2, duiTa: 2, tin: 3, teen: 3, char: 4, pach: 5, panch: 5, choy: 6, sat: 7, at: 8, noy: 9, dosh: 10, এক: 1, দুই: 2, তিন: 3, চার: 4, পাঁচ: 5, ছয়: 6, সাত: 7, আট: 8, নয়: 9, দশ: 10 };
-      const durationMatch = durationSource.match(/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|ek|dui|tin|teen|char|pach|panch|choy|sat|at|noy|dosh)\s*(?:-?\s*)(day|days|d|din|diner|days?\b|দিন|দিনের|দিনেরটা|hour|hours|hr|hrs|ঘণ্টা|ঘন্টা)/i)
-        || durationSource.match(/(এক|দুই|তিন|চার|পাঁচ|ছয়|সাত|আট|নয়|দশ)\s*(দিন|দিনের|দিনেরটা)/);
+      const numberWords: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, ek: 1, dui: 2, duita: 2, tin: 3, teen: 3, char: 4, pach: 5, panch: 5, choy: 6, sat: 7, at: 8, noy: 9, dosh: 10, bish: 20, trish: 30, tirish: 30, এক: 1, দুই: 2, তিন: 3, চার: 4, পাঁচ: 5, ছয়: 6, সাত: 7, আট: 8, নয়: 9, দশ: 10, বিশ: 20, ত্রিশ: 30, তিরিশ: 30 };
+      const durationMatch = durationSource.match(/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|ek|dui|tin|teen|char|pach|panch|choy|sat|at|noy|dosh|bish|trish|tirish)\s*(?:-?\s*)(day|days|d|din|diner|দিন|দিনের|দিনেরটা|hour|hours|hr|hrs|ঘণ্টা|ঘন্টা)/i)
+        || durationSource.match(/(এক|দুই|তিন|চার|পাঁচ|ছয়|সাত|আট|নয়|দশ|বিশ|ত্রিশ|তিরিশ)\s*(দিন|দিনের|দিনেরটা)/);
       let requestedDurationDays = 0;
       if (durationMatch) {
         const rawNumber = durationMatch[1];
@@ -843,18 +844,25 @@ async function handleUpdateInternal(u: any) {
           })
         : null;
       const replyRows: any[] = [];
+      const finalAnswerText = matchedPackage
+        ? `আপনার ${esc(String(matchedProduct?.name ?? "নির্বাচিত প্রোডাক্ট"))}-এর ${esc(String(matchedPackage.name))} প্যাকেজটি পাওয়া গেছে। নিচের Buy Now বাটনে চাপ দিয়ে পেমেন্ট সম্পন্ন করুন।`
+        : matchedProduct
+          ? `আপনার ${esc(String(matchedProduct.name))} পাওয়া গেছে। প্যাকেজ বেছে নিতে নিচের বাটনে চাপ দিন।`
+          : answerText;
       if (matchedPackage) {
         replyRows.push([premiumButton({ text: "Buy Now", callback_data: "aik:" + matchedPackage.id }, "success")]);
       } else if (matchedProduct) {
         replyRows.push([premiumButton({ text: "প্যাকেজ বেছে নিন", callback_data: "p:" + matchedProduct.id }, "success")]);
+        replyRows.push([premiumButton({ text: "মূল মেনু", callback_data: "menu:home" }, "primary")]);
+      } else {
+        replyRows.push([premiumButton({ text: "মূল মেনু", callback_data: "menu:home" }, "primary")]);
       }
-      replyRows.push([premiumButton({ text: "Main Menu", callback_data: "menu:home" }, "primary")]);
       if (thinkingTimer) { clearInterval(thinkingTimer); thinkingTimer = undefined; }
       if (typeof thinkingMessageId === "number") {
-        const edited = await tg("editMessageText", { chat_id: chatId, message_id: thinkingMessageId, text: answerText, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: { inline_keyboard: replyRows } });
+        const edited = await tg("editMessageText", { chat_id: chatId, message_id: thinkingMessageId, text: finalAnswerText, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: { inline_keyboard: replyRows } });
         if (!edited?.ok && !String(edited?.description ?? "").includes("message is not modified")) {
           await tg("deleteMessage", { chat_id: chatId, message_id: thinkingMessageId }).catch(() => undefined);
-          await send(chatId, answerText, { inline_keyboard: replyRows });
+          await send(chatId, finalAnswerText, { inline_keyboard: replyRows });
         }
       } else {
         await send(chatId, answerText, { inline_keyboard: replyRows });
