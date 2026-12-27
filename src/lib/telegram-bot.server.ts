@@ -1557,9 +1557,27 @@ async function handleCallback(cq: any) {
       const profileKeyboard = [
         [{ text: "⬅️ Back to Main Menu", callback_data: "menu:home" }],
       ];
+      if (user.avatar_url) {
+        const photoResult = await tg("sendPhoto", {
+          chat_id: chatId, photo: user.avatar_url, caption: profileText, parse_mode: "HTML",
+          reply_markup: { inline_keyboard: profileKeyboard },
+        });
+        if (photoResult?.ok) {
+          const photoMessageId = photoResult.result?.message_id;
+          if (typeof photoMessageId === "number") void trackRecentBotMessage(chatId, photoMessageId);
+          if (typeof cq.message?.message_id === "number") void tg("deleteMessage", { chat_id: chatId, message_id: cq.message.message_id }).catch(() => undefined);
+          return photoResult;
+        }
+      }
       return screen(chatId, cq.message?.message_id, profileText, { inline_keyboard: profileKeyboard });
     }
-    if (id === "home") return welcome(chatId, user, cq.message?.message_id, cq.from.id);
+    if (id === "home") {
+      if (Array.isArray(cq.message?.photo) && typeof cq.message?.message_id === "number") {
+        await tg("deleteMessage", { chat_id: chatId, message_id: cq.message.message_id });
+        return welcome(chatId, user, undefined, cq.from.id);
+      }
+      return welcome(chatId, user, cq.message?.message_id, cq.from.id);
+    }
   }
   if (kind === "reseller" && id === "activate") {
     const { data: freshProfile, error: profileError } = await db.from("profiles")
