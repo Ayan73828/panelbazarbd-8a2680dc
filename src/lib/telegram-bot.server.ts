@@ -113,6 +113,7 @@ const MENU = {
     [premiumButton({ text: "🤝 Referral", callback_data: "menu:referral" }, "primary")],
     [premiumButton({ text: "🏪 Pro Reseller Dashboard", callback_data: "menu:reseller" }, "success")],
     [premiumButton({ text: "📱 Reset Devices", callback_data: "resetdevices:open" }, "primary")],
+    [premiumButton({ text: "🤖 Talk to AI", callback_data: "menu:talkai" }, "success")],
     [premiumButton({ text: "💬 Support", callback_data: "menu:support" }, "primary")],
     [premiumButton({ text: "🔗 Linked Website Account", callback_data: "menu:link_account" }, "primary")],
   ],
@@ -618,6 +619,108 @@ async function handleUpdateInternal(u: any) {
       persistent_order_message_ids: Array.isArray(st.data?.persistent_order_message_ids) ? st.data.persistent_order_message_ids : [],
     }, st);
     return send(chatId, "চলমান প্রক্রিয়াটি বাতিল করা হয়েছে। Main Menu থেকে নতুন করে শুরু করুন।", MENU);
+  }
+
+
+  if (st.state === "telegram_ai_chat" && (text || m.voice)) {
+    try {
+      let prompt = text;
+      if (m.voice) {
+        const token = process.env["TELEGRAM_BOT_TOKEN"] || (await telegramSetting("telegram_bot_token"));
+        const fileInfo = await tg("getFile", { file_id: m.voice.file_id });
+        const filePath = fileInfo?.result?.file_path;
+        if (!filePath) throw new Error("VOICE_FILE_UNAVAILABLE");
+        const audioResponse = await fetch(`https://api.telegram.org/file/bot${token}/${filePath}`);
+        if (!audioResponse.ok) throw new Error("VOICE_DOWNLOAD_FAILED");
+        const audioBlob = await audioResponse.blob();
+        const groqKey = process.env["GROQ_API_KEY"];
+        if (!groqKey) throw new Error("GROQ_API_KEY_MISSING");
+        const form = new FormData();
+        form.append("file", audioBlob, "telegram-voice.ogg");
+        form.append("model", "whisper-large-v3-turbo");
+        form.append("response_format", "json");
+        form.append("temperature", "0");
+        const transcription = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+          method: "POST", headers: { Authorization: `Bearer ${groqKey}` }, body: form,
+          signal: AbortSignal.timeout(60000),
+        });
+        const transcript = await transcription.json().catch(() => ({})) as any;
+        if (!transcription.ok || !String(transcript.text ?? "").trim()) throw new Error("VOICE_TRANSCRIPTION_FAILED");
+        prompt = String(transcript.text).trim();
+      }
+      if (!prompt || prompt.length > 6000) return send(chatId, "একবারে সর্বোচ্চ ৬,০০০ অক্ষরের মেসেজ পাঠান।");
+      const geminiKey = process.env["GEMINI_API_KEY"];
+      if (!geminiKey) throw new Error("GEMINI_API_KEY_MISSING");
+      const history = Array.isArray(st.data?.ai_history) ? st.data.ai_history.slice(-10) : [];
+      const contents = [
+        ...history,
+        { role: "user", parts: [{ text: prompt }] },
+      ];
+      const aiResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(geminiKey), {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: "You are Panel Bazar BD's helpful Telegram AI assistant. Understand and reply in the same language and script the user uses: Bengali/Bangla, English, Hindi, or naturally follow a language switch. Be friendly, accurate, concise, and useful. You may answer general questions as well as Panel Bazar questions. Never invent order, payment, account, balance, or live product data; for private account/order issues, direct the user to My Order or Support. Do not claim to have performed actions." }] },
+          contents,
+          generationConfig: { temperature: 0.7, maxOutputTokens: 1200 },
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
+      const generated = await aiResponse.json().catch(() => ({})) as any;
+      if (!aiResponse.ok) {
+        console.error("Telegram AI Gemini error", generated?.error?.message ?? aiResponse.status);
+        throw new Error("AI_RESPONSE_FAILED");
+      }
+      const answer = String(generated?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "").trim();
+      if (!answer) throw new Error("AI_EMPTY_RESPONSE");
+      const nextHistory = [
+        ...history,
+        { role: "user", parts: [{ text: prompt }] },
+        { role: "model", parts: [{ text: answer }] },
+      ].slice(-10);
+      await setState(chatId, "telegram_ai_chat", { ai_history: nextHistory }, st);
+      await send(chatId, (m.voice ? "🎙️ <i>" + esc(prompt.slice(0, 700)) + "</i>\\n\\n" : "") + esc(answer));
+      if (m.voice) {
+        try {
+          const tts = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=" + encodeURIComponent(geminiKey), {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: answer.slice(0, 2500) }] }],
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } },
+              },
+            }),
+            signal: AbortSignal.timeout(60000),
+          });
+          const speech = await tts.json().catch(() => ({})) as any;
+          const audioPart = speech?.candidates?.[0]?.content?.parts?.find((p: any) => p.inlineData?.data);
+          if (tts.ok && audioPart?.inlineData?.data) {
+            const pcm = Buffer.from(audioPart.inlineData.data, "base64");
+            const wav = Buffer.alloc(44 + pcm.length);
+            wav.write("RIFF", 0); wav.writeUInt32LE(36 + pcm.length, 4); wav.write("WAVE", 8);
+            wav.write("fmt ", 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
+            wav.writeUInt16LE(1, 22); wav.writeUInt32LE(24000, 24); wav.writeUInt32LE(48000, 28);
+            wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write("data", 36);
+            wav.writeUInt32LE(pcm.length, 40); pcm.copy(wav, 44);
+            const voiceForm = new FormData();
+            voiceForm.append("chat_id", String(chatId));
+            voiceForm.append("voice", new Blob([new Uint8Array(wav)], { type: "audio/wav" }), "reply.wav");
+            const voiceResult = await fetch(`https://api.telegram.org/bot${process.env["TELEGRAM_BOT_TOKEN"] || (await telegramSetting("telegram_bot_token"))}/sendVoice`, {
+              method: "POST", body: voiceForm, signal: AbortSignal.timeout(60000),
+            });
+            if (!voiceResult.ok) console.error("Telegram AI voice reply failed", voiceResult.status);
+          } else {
+            console.error("Telegram AI TTS unavailable", speech?.error?.message ?? tts.status);
+          }
+        } catch (ttsError) {
+          console.error("Telegram AI TTS error", ttsError);
+        }
+      }
+      return;
+    } catch (error) {
+      console.error("Telegram AI chat failed", error);
+      return send(chatId, "দুঃখিত, এই মুহূর্তে AI উত্তর দিতে পারছে না। একটু পরে আবার চেষ্টা করুন। অথবা /cancel লিখে Main Menu-তে ফিরুন।");
+    }
   }
 
   if ((st.state === "reset_devices_key" || st.state === "admin_reset_devices_key") && text) {
@@ -1552,6 +1655,12 @@ async function handleCallback(cq: any) {
     if (id.startsWith("fundmethod-")) return showFundAmounts(chatId, user, id.endsWith("bkash") ? "bKash / UddoktaPay" : id.endsWith("nagad") ? "Nagad / UddoktaPay" : "UddoktaPay", cq.message?.message_id);
     if (id === "orders") return showOrders(chatId, user, false, cq.message?.message_id);
     if (id === "keys") return showOrders(chatId, user, true, cq.message?.message_id);
+    if (id === "talkai") {
+      await setState(chatId, "telegram_ai_chat", { ai_history: [] });
+      return screen(chatId, cq.message?.message_id,
+        "🤖 <b>Talk to AI</b>\\n\\nএখন আপনার প্রশ্ন লিখে পাঠান অথবা Voice Message দিন। বাংলা, English, हिन्दी—যে ভাষায় বলবেন, AI সেই ভাষাতেই উত্তর দেবে।\\n\\n/cancel লিখলে AI Chat বন্ধ হবে।",
+        { inline_keyboard: [[premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
+    }
     if (id === "support") return showSupport(chatId, cq.message?.message_id);
     if (id === "reseller") {
       const active = Boolean(user.is_pro_reseller);
