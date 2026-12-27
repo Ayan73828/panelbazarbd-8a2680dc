@@ -57,7 +57,7 @@ function AdminPayments() {
   const list = (q.data ?? []).filter((p) => (status === "all" || p.status === status) && (!s || p.trx_id.toLowerCase().includes(s) || (p.user?.email ?? "").toLowerCase().includes(s) || (p.user?.username ?? "").toLowerCase().includes(s)));
   return (
     <div className="space-y-4">
-      <AdminHeader title="Payments" description="Every deposit verification attempt." />
+      <AdminHeader title="Payment Requests" description="All website and Telegram deposit requests, with pending approvals and payment history." />
       <Input placeholder="Search TRX, username or email…" className="h-12 text-base" value={search} onChange={(e) => setSearch(e.target.value)} />
       <div className="flex gap-2 overflow-x-auto pb-1">
         {STATUSES.map((x) => <Button key={x} size="sm" variant={status === x ? "default" : "secondary"} className="shrink-0 rounded-full capitalize" onClick={() => setStatus(x)}>{x}</Button>)}
