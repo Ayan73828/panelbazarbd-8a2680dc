@@ -174,6 +174,30 @@ async function admin() {
   return supabaseAdmin as any;
 }
 
+async function flushTelegramNotificationOutbox(chatId: number) {
+  try {
+    const db = await admin();
+    const { data: pending, error } = await db.from("telegram_notification_outbox")
+      .select("id,message_text").eq("telegram_chat_id", chatId)
+      .is("delivered_at", null).order("created_at", { ascending: true }).limit(10);
+    if (error) throw error;
+    for (const item of pending ?? []) {
+      const result = await tg("sendMessage", {
+        chat_id: chatId, text: item.message_text, parse_mode: "HTML",
+      });
+      if (result?.ok) {
+        await db.from("telegram_notification_outbox")
+          .update({ delivered_at: new Date().toISOString(), last_error: null }).eq("id", item.id);
+      } else {
+        await db.from("telegram_notification_outbox")
+          .update({ last_error: String(result?.description ?? "Telegram send failed").slice(0, 500) }).eq("id", item.id);
+      }
+    }
+  } catch (error) {
+    console.error("Telegram notification outbox delivery failed", error);
+  }
+}
+
 async function sendTelegramManualDepositDecision(db: any, paymentId: string, decision: "OK" | "REJECTED") {
   const { data: payment, error: paymentError } = await db.from("payments")
     .select("id,user_id,amount,method,trx_id,status")
@@ -493,6 +517,8 @@ async function welcome(chatId: number, user: any, messageId?: number, tgUserId?:
 }
 
 async function handleUpdateInternal(u: any) {
+  const notificationChatId = Number(u.callback_query?.message?.chat?.id ?? u.message?.chat?.id ?? 0);
+  if (notificationChatId > 0) await flushTelegramNotificationOutbox(notificationChatId);
   if (u.callback_query) return handleCallback(u.callback_query);
   const m = u.message;
   if (!m?.chat?.id || !m.from?.id) return;
