@@ -41,6 +41,10 @@ Deno.serve(async (req: Request) => {
     return reply({ status: "coupon_error", error: "COUPON_INVALID", message: "Coupon code সঠিক নয়।" }, 400);
 
   const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: purchaseOff } = await db.from("site_settings").select("value").eq("key", "purchase_off").maybeSingle();
+  if (String(purchaseOff?.value ?? "false").toLowerCase() === "true") {
+    return reply({ status: "purchase_off", message: "Purchase সাময়িকভাবে বন্ধ আছে। Add Money/Deposit চালু আছে।" }, 409);
+  }
   const { data: pkg, error: pkgError } = await db.from("product_packages")
     .select("id,name,price,pro_reseller_price,is_active,provider_product_id,provider_duration,provider_stock,provider_auto_api,provider_status,product_id,products!inner(name,is_active,provider_status)")
     .eq("id", packageId).eq("is_active", true).single();
