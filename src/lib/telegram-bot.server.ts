@@ -663,7 +663,7 @@ async function handleUpdateInternal(u: any) {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${openaiKey}` },
         body: JSON.stringify({
-          model: "gpt-6-luna",
+          model: "gpt-6.3-astra",
           instructions: "You are Panel Bazar BD's helpful Telegram AI assistant. For EVERY reply, provide two clearly separated sections in this exact order: English first, then Bangla translation. Use plain-text headings exactly '🇬🇧 ENGLISH' and '🇧🇩 বাংলা' (do not output HTML tags). Keep both sections concise, natural, accurate, and equivalent in meaning. Preserve product names, numbers, prices, and technical terms. You may answer general questions and Panel Bazar questions. Never invent order, payment, account, balance, stock, or live product data; for private account/order issues, direct the user to My Order or Support. Do not claim to have performed actions. Output Telegram-safe HTML only when needed.",
           input,
           max_output_tokens: 1200,
