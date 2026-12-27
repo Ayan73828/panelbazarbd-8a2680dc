@@ -1485,7 +1485,7 @@ async function handleCallback(cq: any) {
   const db = await admin();
   if (kind === "couponapply" && id) {
     await setState(chatId, "telegram_coupon_code", { package_id: id, user_id: user.id });
-    return screen(chatId, cq.message?.message_id, "🎟️ <b>Apply Discount Coupon</b>\n\nআপনার coupon code লিখে পাঠান। বাতিল করতে /cancel লিখুন।");
+    return screen(chatId, cq.message?.message_id, "🎟️ <b>Apply Discount Coupon</b>\n\nআপনার coupon code লিখে পাঠান। বাতিল করতে /cancel লিখুন।", { inline_keyboard: [] });
   }
   if (kind === "couponremove" && id) {
     const current = await getState(chatId);
@@ -1693,7 +1693,7 @@ async function handleCallback(cq: any) {
     if (!k) return screen(chatId, cq.message?.message_id, "প্যাকেজটি পাওয়া যায়নি।", { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Shop", callback_data: "menu:products" }, "primary")], [premiumButton({ text: "🏠 Main Menu", callback_data: "menu:home" }, "primary")]] });
     const productId = String((k as any).product_id ?? "");
     const basePrice = telegramEffectivePackagePrice(user, k, pricing);
-    const couponApplied = checkoutState.state === "telegram_coupon_applied"
+    const couponApplied = !purchaseOff && checkoutState.state === "telegram_coupon_applied"
       && checkoutState.data?.user_id === user.id && checkoutState.data?.package_id === id;
     const couponDiscount = couponApplied ? Number(checkoutState.data?.discount ?? 0) : 0;
     const total = couponApplied ? Number(checkoutState.data?.total ?? basePrice) : basePrice;
