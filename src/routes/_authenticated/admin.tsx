@@ -28,7 +28,7 @@ const items = [
   { to: "/admin/orders", label: "Orders", icon: ReceiptText, exact: false },
   { to: "/admin/users", label: "Users", icon: Users, exact: false },
   { to: "/admin/reset-key-users", label: "Reset Key Users", icon: UserCheck, exact: false },
-  { to: "/admin/payments", label: "Payments", icon: CreditCard, exact: false },
+  { to: "/admin/payments", label: "Payment Requests", icon: CreditCard, exact: false },
   { to: "/admin/wallet", label: "Wallet", icon: Wallet, exact: false },
   { to: "/admin/redeem-codes", label: "Redeem Codes", icon: Gift, exact: false },
   { to: "/admin/discount-coupons", label: "Discount Coupons", icon: TicketPercent, exact: false },
