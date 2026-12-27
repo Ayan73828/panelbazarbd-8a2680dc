@@ -623,7 +623,11 @@ async function handleUpdateInternal(u: any) {
 
 
   if (st.state === "telegram_ai_chat" && (text || m.voice)) {
+    let thinkingTimer: ReturnType<typeof setInterval> | undefined;
+    const showThinking = () => tg("sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => undefined);
     try {
+      await showThinking();
+      thinkingTimer = setInterval(() => { void showThinking(); }, 4000);
       let prompt = text;
       if (m.voice) {
         const token = process.env["TELEGRAM_BOT_TOKEN"] || (await telegramSetting("telegram_bot_token"));
@@ -761,6 +765,7 @@ async function handleUpdateInternal(u: any) {
       const replyRows: any[] = [];
       if (matchedProduct) replyRows.push([premiumButton({ text: "এখান থেকে " + String(matchedProduct.name).slice(0, 45) + " নিন", callback_data: "p:" + matchedProduct.id }, "success")]);
       replyRows.push([premiumButton({ text: "Main Menu", callback_data: "menu:home" }, "primary")]);
+      if (thinkingTimer) { clearInterval(thinkingTimer); thinkingTimer = undefined; }
       await send(chatId, answerText, { inline_keyboard: replyRows });
       if (m.voice) {
         try {
@@ -795,6 +800,8 @@ async function handleUpdateInternal(u: any) {
       console.error("Telegram AI chat failed", error);
       await setState(chatId, "");
       return send(chatId, "এই মুহূর্তে আমাদের AI উত্তর দিতে পারছে না।", { inline_keyboard: [[premiumButton({ text: "⬅️ Back to Main Menu", callback_data: "menu:home" }, "primary")]] });
+    } finally {
+      if (thinkingTimer) clearInterval(thinkingTimer);
     }
   }
 
