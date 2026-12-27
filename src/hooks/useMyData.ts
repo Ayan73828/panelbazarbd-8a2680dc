@@ -7,6 +7,8 @@ export function useMyOrders() {
   return useQuery({
     queryKey: ["my-orders", user?.id],
     enabled: !!user,
+    refetchInterval: 10000,
+    refetchIntervalInBackground: false,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
