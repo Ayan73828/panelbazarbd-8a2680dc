@@ -793,7 +793,7 @@ async function handleUpdateInternal(u: any) {
       }
       if (!answer) throw new Error("ALL_AI_PROVIDERS_FAILED");
       // Enforce Bengali output for Bengali/Banglish input even when a fallback model ignores the language rule.
-      if (isBangla && !/[\\u0980-\\u09FF]/.test(answer)) {
+      if (isBangla && !/[\u0980-\u09FF]/.test(answer)) {
         const translationKey = process.env["GEMINI_API_KEY"];
         if (translationKey) {
           try {
@@ -808,12 +808,12 @@ async function handleUpdateInternal(u: any) {
             });
             const localizedData = await localizedResponse.json().catch(() => ({})) as any;
             const localizedAnswer = String(localizedData?.candidates?.[0]?.content?.parts?.map((part: any) => part.text ?? "").join("") ?? "").trim();
-            if (localizedResponse.ok && /[\\u0980-\\u09FF]/.test(localizedAnswer)) answer = localizedAnswer;
+            if (localizedResponse.ok && /[\u0980-\u09FF]/.test(localizedAnswer)) answer = localizedAnswer;
             else throw new Error("BENGALI_LOCALIZATION_FAILED");
           } catch (localizationError) {
             console.error("Telegram AI Bengali output enforcement failed:", localizationError instanceof Error ? localizationError.message : localizationError);
             // Never send an English answer to a Bengali/Banglish greeting when localization is unavailable.
-            if (/^\\s*(hi|hello|hey|how are you|kemon acho|kmn acho)\\s*[.!?]*\\s*$/i.test(prompt)) {
+            if (/^\s*(hi|hello|hey|how are you|kemon acho|kmn acho)\s*[.!?]*\s*$/i.test(prompt)) {
               answer = "আমি ভালো আছি, ধন্যবাদ! তুমি কেমন আছো? প্যানেল বাজারের কোনো বিষয়ে সাহায্য লাগবে?";
             }
           }
@@ -901,7 +901,7 @@ async function handleUpdateInternal(u: any) {
         try {
           const ttsKey = process.env["GEMINI_API_KEY"];
           if (!ttsKey) throw new Error("GEMINI_API_KEY_MISSING_FOR_TTS");
-          const isBanglaAnswer = /[\\u0980-\\u09FF]/.test(answer);
+          const isBanglaAnswer = /[\u0980-\u09FF]/.test(answer);
           const ttsResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key=" + encodeURIComponent(ttsKey), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
