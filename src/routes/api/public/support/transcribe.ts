@@ -18,6 +18,7 @@ export const Route = createFileRoute("/api/public/support/transcribe")({
           payload.append("file", file, file.name || "voice-message.webm");
           payload.append("model", "whisper-large-v3-turbo");
           payload.append("response_format", "json");
+          payload.append("prompt", "Transcribe exactly what the speaker says. Detect the spoken language automatically. Do not translate. If the speaker speaks Bengali, write the transcription in Bengali script. If the speaker speaks English, write it in English. Preserve the original language.");
           const response = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
             method: "POST",
             headers: { Authorization: "Bearer " + apiKey },
