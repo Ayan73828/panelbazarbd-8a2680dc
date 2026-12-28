@@ -10,7 +10,7 @@ export const Route = createFileRoute("/api/public/support/voice")({
           const body = await request.json() as { text?: string };
           const text = typeof body.text === "string" ? body.text.trim().slice(0, 3000) : "";
           if (!text) return Response.json({ error: "Voice text is required." }, { status: 400 });
-          const isBangla = /[\\u0980-\\u09FF]/.test(text);
+          const isBangla = /[\u0980-\u09FF]/.test(text);
           const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key=" + encodeURIComponent(apiKey), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
