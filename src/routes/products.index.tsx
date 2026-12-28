@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useLayoutEffect, useMemo } from "react";
 import { Search, SearchX } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SiteLayout, PageHeader } from "@/components/site/SiteLayout";
@@ -88,7 +88,7 @@ function ProductsPage() {
       });
   }, [products.data, search.q]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!products.isSuccess) return;
     let savedPosition: string | null = null;
     try {
@@ -103,13 +103,18 @@ function ProductsPage() {
       return;
     }
     // Wait until the product grid has rendered before restoring the previous position.
-    const frame = window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
+    let secondFrame = 0;
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => {
         window.scrollTo({ top: y, left: 0, behavior: "instant" });
-        sessionStorage.removeItem("panelbazarbd_products_scroll_y");
+        // Keep the value until the browser has applied the restored position.
+        window.setTimeout(() => sessionStorage.removeItem("panelbazarbd_products_scroll_y"), 150);
       });
     });
-    return () => window.cancelAnimationFrame(frame);
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      if (secondFrame) window.cancelAnimationFrame(secondFrame);
+    };
   }, [products.isSuccess, filtered.length]);
 
   return (
