@@ -677,7 +677,7 @@ async function handleUpdateInternal(u: any) {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             contents: [{ parts: [
-              { text: "Transcribe this voice message accurately in the original spoken language (Bangla, English, Hindi, or mixed speech). Return only the transcription, without explanation or translation. Preserve names, product names, numbers, and IDs as spoken." },
+              { text: "Transcribe this voice message exactly in the language actually spoken (Bangla, English, Hindi, or mixed speech). IMPORTANT: If the speaker speaks Bengali/Bangla, ALWAYS write the transcript in Bengali script (বাংলা অক্ষর), never romanized Banglish and never translate it into English. If the speaker speaks English, write it in English; if Hindi, write it in Devanagari. Preserve names, product names, numbers, and IDs as spoken. Return only the transcription, without explanation." },
               { inlineData: { mimeType: audioMimeType, data: audioBase64 } },
             ] }],
             generationConfig: { temperature: 0, maxOutputTokens: 1200 },
