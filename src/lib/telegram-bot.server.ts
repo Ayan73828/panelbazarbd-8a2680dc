@@ -292,6 +292,24 @@ async function sendManualDepositDecisionEmail(db: any, paymentId: string) {
 }
 
 type ResetDeviceProvider = { id: number; name: string };
+
+const RESET_DEVICE_PROVIDER_FALLBACK: ResetDeviceProvider[] = [
+  { id: 1, name: "ELITE HAXX FF ROOT" },
+  { id: 2, name: "HAXX-CKER PRO FF ANDROID" },
+  { id: 3, name: "REZZX MODS ALL DEVICE FF" },
+  { id: 4, name: "SILENT CHEAT FF ROOT" },
+  { id: 5, name: "HEX BLADE FF ROOT" },
+  { id: 6, name: "FLUORITE IPA DUPLICATE FF IOS" },
+  { id: 7, name: "MIGUL KING IPHONE IOS FF" },
+  { id: 8, name: "FLASH IOS IPHONE FF" },
+  { id: 9, name: "DRIPCLIENT KEY RESET" },
+  { id: 10, name: "FLUORITE NEW IPA FF IOS" },
+  { id: 11, name: "VINTAGE IPA IOS IPHONE FF" },
+  { id: 12, name: "ZYTRON FF ROOT ANDROID" },
+  { id: 13, name: "ANGRY MOD FF ROOT" },
+  { id: 14, name: "XYZ CHEATS GLOBAL IPA FF" },
+  { id: 15, name: "XYZ CHEATS PROXY IPA FF" },
+];
 async function supplierResetDevices(action: "reset_providers" | "check_key" | "reset_key", providerId?: number, key?: string) {
   const apiKey = process.env["RESELLER_API_KEY"];
   if (!apiKey) throw new Error("RESELLER_API_KEY is not configured");
@@ -331,13 +349,15 @@ async function getResetDeviceProviders(): Promise<ResetDeviceProvider[]> {
       if (entries.length) { list = entries.map(([id, name]) => ({ id, name })); break; }
     }
   }
-  const unique = new Map<number, ResetDeviceProvider>();
+  // Keep Telegram's provider menu aligned with the website's 15 known provider IDs.
+  // Supplier values take precedence when the API returns an updated name for an ID.
+  const unique = new Map<number, ResetDeviceProvider>(RESET_DEVICE_PROVIDER_FALLBACK.map((provider) => [provider.id, provider]));
   for (const item of list) {
     const id = Number(item.provider_id ?? item.id ?? item.product_id);
     const name = String(item.name ?? item.hack ?? item.hack_name ?? item.provider_name ?? item.product_name ?? item.provider ?? "").trim();
     if (Number.isInteger(id) && id > 0 && name) unique.set(id, { id, name });
   }
-  return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return [...unique.values()].sort((a, b) => a.id - b.id);
 }
 
 async function setState(chatId: number, state: string, data: Record<string, unknown> = {}, knownCurrent?: { state: string; data: any }) {
