@@ -15,10 +15,21 @@ const knownProviders: Record<number, string> = {
   2: "HAXX-CKER PRO FF ANDROID",
   3: "REZZX MODS ALL DEVICE FF",
   4: "SILENT CHEAT FF ROOT",
+  5: "HEX BLADE FF ROOT",
+  6: "FLUORITE IPA DUPLICATE FF IOS",
+  7: "MIGUL KING IPHONE IOS FF",
+  8: "FLASH IOS IPHONE FF",
   9: "DRIPCLIENT KEY RESET",
+  10: "FLUORITE NEW IPA FF IOS",
+  11: "VINTAGE IPA IOS IPHONE FF",
+  12: "ZYTRON FF ROOT ANDROID",
+  13: "ANGRY MOD FF ROOT",
+  14: "XYZ CHEATS GLOBAL IPA FF",
+  15: "XYZ CHEATS PROXY IPA FF",
 };
 const fallbackProviders: Provider[] = Object.entries(knownProviders)
-  .map(([id, name]) => ({ id: Number(id), name }));
+  .map(([id, name]) => ({ id: Number(id), name }))
+  .sort((a, b) => a.id - b.id);
 function extractProviders(response: unknown): Provider[] {
   const root = response as Record<string, unknown> | null;
   const candidates = [root?.providers, root?.data, root?.result, root?.items];
@@ -40,7 +51,7 @@ function extractProviders(response: unknown): Provider[] {
     return { id, name };
   }).filter((item) => Number.isInteger(item.id) && item.id > 0 && item.name);
   const unique = new Map<number, Provider>(parsed.map((item) => [item.id, item]));
-  return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return [...unique.values()].sort((a, b) => a.id - b.id);
 }
 
 export const Route = createFileRoute("/_authenticated/reset-key")({ component: ResetKeyPage });
