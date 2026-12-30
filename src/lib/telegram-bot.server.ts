@@ -2179,7 +2179,10 @@ async function handleCallback(cq: any) {
       if (Number(manualStock.get(String(pkg.id)) ?? 0) > 0) return true;
       const packageStatus = String(pkg.provider_status ?? "").trim().toLowerCase();
       const productStatus = String(p?.provider_status ?? "").trim().toLowerCase();
-      const supplierReady = Boolean(pkg.provider_auto_api && pkg.provider_product_id && pkg.provider_duration
+      // Supplier mapping (product ID + duration) is the source of truth.
+      // Do not hide a mapped package just because the legacy provider_auto_api
+      // toggle is false; checkout uses the same mapping for supplier fallback.
+      const supplierReady = Boolean(pkg.provider_product_id && pkg.provider_duration
         && telegramEffectivePackagePrice(user, pkg, pricing) > 0
         && (pkg.provider_stock == null || Number(pkg.provider_stock) > 0));
       return supplierReady && !blockedProviderStates.has(packageStatus) && !blockedProviderStates.has(productStatus);
