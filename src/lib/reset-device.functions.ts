@@ -55,11 +55,31 @@ export const getWebsiteResetProviders = createServerFn({ method: "GET" })
         if (Array.isArray(found)) { list = found; break; }
       }
     }
-    const providers = list.map((item: any) => ({
-      id: Number(item.provider_id ?? item.id ?? item.product_id),
-      name: String(item.name ?? item.hack ?? item.hack_name ?? item.provider_name ?? item.product_name ?? "Provider"),
-    })).filter((p: any) => Number.isInteger(p.id) && p.id > 0 && p.name !== "Provider");
-    return providers;
+    if (!list.length) {
+      for (const candidate of candidates) {
+        if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
+          const entries = Object.entries(candidate as Record<string, unknown>).filter(([id, name]) => /^\\d+$/.test(id) && typeof name === "string");
+          if (entries.length) { list = entries.map(([id, name]) => ({ id, name })); break; }
+        }
+      }
+    }
+    const fallback = [
+      { id: 1, name: "ELITE HAXX FF ROOT" }, { id: 2, name: "HAXX-CKER PRO FF ANDROID" },
+      { id: 3, name: "REZZX MODS ALL DEVICE FF" }, { id: 4, name: "SILENT CHEAT FF ROOT" },
+      { id: 5, name: "HEX BLADE FF ROOT" }, { id: 6, name: "FLUORITE IPA DUPLICATE FF IOS" },
+      { id: 7, name: "MIGUL KING IPHONE IOS FF" }, { id: 8, name: "FLASH IOS IPHONE FF" },
+      { id: 9, name: "DRIPCLIENT KEY RESET" }, { id: 10, name: "FLUORITE NEW IPA FF IOS" },
+      { id: 11, name: "VINTAGE IPA IOS IPHONE FF" }, { id: 12, name: "ZYTRON FF ROOT ANDROID" },
+      { id: 13, name: "ANGRY MOD FF ROOT" }, { id: 14, name: "XYZ CHEATS GLOBAL IPA FF" },
+      { id: 15, name: "XYZ CHEATS PROXY IPA FF" },
+    ];
+    const byId = new Map<number, { id: number; name: string }>(fallback.map((p) => [p.id, p]));
+    for (const item of list) {
+      const id = Number(item.provider_id ?? item.id ?? item.product_id);
+      const name = String(item.name ?? item.hack ?? item.hack_name ?? item.provider_name ?? item.product_name ?? item.provider ?? "").trim();
+      if (Number.isInteger(id) && id > 0 && name) byId.set(id, { id, name });
+    }
+    return [...byId.values()].sort((a, b) => a.id - b.id);
   });
 
 export const executeWebsiteDeviceReset = createServerFn({ method: "POST" })
