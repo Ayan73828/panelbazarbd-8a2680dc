@@ -75,8 +75,10 @@ Deno.serve(async (req: Request) => {
   const blockedStates = new Set(["maintenance", "under_maintenance", "under maintenance", "out_of_stock", "sold_out", "unavailable"]);
   if (blockedStates.has(packageState) || blockedStates.has(productState))
     return reply({ status: "unavailable", message: "এই পণ্যটি আপাতত Maintenance/Out of Stock। টাকা কাটা হয়নি।" });
-  if (!pkg.provider_product_id || !pkg.provider_duration || !pkg.provider_auto_api)
-    return reply({ status: "unavailable", message: "ম্যানুয়াল Key নেই এবং এই প্যাকেজে Supplier API সেটআপ নেই। টাকা কাটা হয়নি।" });
+  // A valid supplier product ID + duration mapping enables API fallback.
+  // provider_auto_api is a legacy flag and must not block correctly mapped packages.
+  if (!pkg.provider_product_id || !pkg.provider_duration)
+    return reply({ status: "unavailable", message: "ম্যানুয়াল Key নেই এবং এই প্যাকেজে Supplier API mapping নেই। টাকা কাটা হয়নি।" });
   if (pkg.provider_stock !== null && Number(pkg.provider_stock) < 1)
     return reply({ status: "unavailable", message: "এই প্যাকেজটি আপাতত পাওয়া যাচ্ছে না। টাকা কাটা হয়নি।" });
 
