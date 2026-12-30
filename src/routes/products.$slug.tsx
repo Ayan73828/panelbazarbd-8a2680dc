@@ -187,8 +187,11 @@ function ProductDetail() {
     <SiteLayout>
       <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:py-8">
         <div className="mb-4">
-          <Button asChild type="button" variant="outline" className="rounded-full">
-            <Link to="/products" resetScroll={false}><ArrowLeft className="mr-2 h-4 w-4" /> Back to products</Link>
+          <Button type="button" variant="outline" className="rounded-full" onClick={() => {
+            if (window.history.length > 1) window.history.back();
+            else void navigate({ to: "/products", resetScroll: false });
+          }}>
+            <ArrowLeft className="mr-2 h-4 w-4" /> Back
           </Button>
         </div>
         <div className="grid items-start gap-5 sm:gap-7 lg:grid-cols-2 lg:gap-10">
