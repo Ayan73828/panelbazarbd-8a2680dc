@@ -23,6 +23,7 @@ function DashboardLayout() {
             <Link to="/dashboard" className="rounded-full border border-border px-3 py-2">Dashboard</Link>
             <Link to="/dashboard/profile" className="rounded-full border border-border px-3 py-2">Profile</Link>
             <Link to="/dashboard/wallet" className="rounded-full border border-border px-3 py-2">Wallet</Link>
+            <Link to="/dashboard/reset-devices" className="rounded-full border border-primary/40 bg-primary/10 px-3 py-2 font-medium text-primary">Reset Devices</Link>
             <Link to="/dashboard/referral" className="rounded-full border border-primary/40 bg-primary/10 px-3 py-2 font-medium text-primary">🤝 Referral Program</Link>
           </nav>
           <Outlet />
