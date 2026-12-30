@@ -1768,6 +1768,9 @@ async function handleCallback(cq: any) {
         const result = await supplierResetDevices(id === "check" ? "check_key" : "reset_key", providerId, key);
         const status = String(result.status ?? (result.success === true ? "success" : "response"));
         const message = String(result.msg ?? result.message ?? result.error ?? "Supplier response received");
+        if (id === "reset" && (result.success === false || ["error", "failed", "fail"].includes(status.toLowerCase()))) {
+          throw new Error(message || "Supplier rejected the reset");
+        }
         if (id === "reset") await setState(chatId, "");
         return screen(chatId, cq.message?.message_id, (status.toLowerCase() === "success" ? "✅" : "ℹ️") + " <b>" + (id === "check" ? "Device Check Result" : "Reset Devices Result") + "</b>\n\nProvider: <b>" + esc(current.data?.reset_provider_name ?? providerId) + "</b>\nStatus: <b>" + esc(status) + "</b>\n" + esc(message), id === "check" ? {
           inline_keyboard: [[premiumButton({ text: "♻️ Reset Devices", callback_data: "resetdevices:reset" }, "success")], [premiumButton({ text: "❌ Cancel", callback_data: "resetdevices:cancel" }, "danger")]],
