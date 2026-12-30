@@ -53,7 +53,7 @@ const bottomNav = [
 export function SiteLayout({ children }: { children: ReactNode }) {
   const { settings } = useSettings();
   const { user, profile, isAdmin, isOwner, loading: authLoading } = useAuth();
-  const visibleBottomNav = user ? [...bottomNav, { to: "/reset-key", label: "Reset Devices", icon: LockKeyhole }] : [
+  const visibleBottomNav = user ? [...bottomNav, { to: "/dashboard/reset-devices", label: "Reset Devices", icon: LockKeyhole }] : [
     { to: "/products", label: "Products", icon: Package },
     { to: "/reseller", label: "Reseller", icon: Store },
   ] as const;
