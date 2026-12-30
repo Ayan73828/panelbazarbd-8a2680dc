@@ -1,6 +1,6 @@
 // Server-only Telegram bot logic. Uses the same database as the website.
 import { notifyOwner, privateSetting } from "@/lib/uddoktapay.server";
-import { reserveResetDeviceDailyUse } from "@/lib/reset-device-limits.server";
+import { getResetDeviceAccessForUser, reserveResetDeviceUseForUser, refundResetDeviceUseForUser } from "@/lib/reset-device-limits.server";
 
 export const SITE_URL = process.env["SITE_URL"] || "https://panelbazarbd.shop";
 
@@ -326,12 +326,17 @@ async function supplierResetDevices(action: "reset_providers" | "check_key" | "r
   if (!response.ok || !result) throw new Error("Supplier API request failed");
   return result as Record<string, any>;
 }
-async function hasResetDevicesPremium(chatId: number, ownerChatId?: number | null) {
-  if (ownerChatId && String(chatId) === String(ownerChatId)) return true;
+async function getTelegramResetAccess(chatId: number, ownerChatId?: number | null) {
+  if (ownerChatId && String(chatId) === String(ownerChatId)) return { access_type: "owner", daily_limit: 99, used: 0, remaining: 99 };
   const db = await admin();
-  const { data, error } = await db.from("reset_device_premium_users").select("expires_at").eq("telegram_chat_id", chatId).maybeSingle();
-  if (error) throw new Error("Could not verify Reset Devices Premium access");
-  return !!data && (!data.expires_at || new Date(data.expires_at).getTime() > Date.now());
+  const { data: link, error } = await db.from("telegram_links").select("user_id").eq("telegram_chat_id", chatId).maybeSingle();
+  if (error) throw new Error("Could not find linked website account");
+  if (!link?.user_id) return { access_type: "none", daily_limit: 0, used: 0, remaining: 0 };
+  return getResetDeviceAccessForUser(String(link.user_id));
+}
+async function hasResetDevicesPremium(chatId: number, ownerChatId?: number | null) {
+  const access = await getTelegramResetAccess(chatId, ownerChatId);
+  return access.access_type !== "none";
 }
 
 async function getResetDeviceProviders(): Promise<ResetDeviceProvider[]> {
@@ -575,6 +580,7 @@ async function handleUpdateInternal(u: any) {
         [{ text: "🏷️ Create Discount Coupon", callback_data: "admincoupon:create" }],
         [{ text: "👑 Reset Access User", callback_data: "resetaccess:menu" }],
         [{ text: "📱 Reset Devices", callback_data: "resetdevices:open" }],
+        [{ text: "🔑 Generate Reset License Key", callback_data: "adminresetlicense:menu" }],
       ],
     });
   }
@@ -970,6 +976,17 @@ async function handleUpdateInternal(u: any) {
     }
   }
 
+
+  if (st.state === "reset_devices_license_key" && text) {
+    if (text === "/cancel") { await setState(chatId, ""); return send(chatId, "License redeem বাতিল হয়েছে।", MENU); }
+    if (!user?.id) { await setState(chatId, ""); return send(chatId, "প্রথমে Telegram account link করুন।", MENU); }
+    const db = await admin();
+    const { data, error } = await db.rpc("redeem_reset_device_license_for_user", { p_user_id: user.id, p_code: text.trim().toUpperCase() });
+    await setState(chatId, "");
+    if (error) return send(chatId, "❌ License redeem হয়নি: " + esc(error.message), { inline_keyboard: [[premiumButton({ text: "🔑 Try Again", callback_data: "resetlicense:redeem" }, "primary")], [premiumButton({ text: "⬅️ Main Menu", callback_data: "menu:home" }, "primary")]] });
+    return send(chatId, "✅ <b>Reset License Activated</b>\nএখন থেকে Reset Devices ব্যবহার করতে পারবেন।\nLicense expiry: <b>" + (data?.expires_at ? new Date(data.expires_at).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }) : "N/A") + "</b>", { inline_keyboard: [[premiumButton({ text: "📱 Open Reset Devices", callback_data: "resetdevices:open" }, "success")], [premiumButton({ text: "⬅️ Main Menu", callback_data: "menu:home" }, "primary")]] });
+  }
+
   if ((st.state === "reset_devices_key" || st.state === "admin_reset_devices_key") && text) {
     const allowed = await hasResetDevicesPremium(chatId, ownerChatForAdmin);
     if (!allowed) {
@@ -1128,6 +1145,27 @@ async function handleUpdateInternal(u: any) {
     await setState(chatId,"admin_reset_access_add_days",{target_chat_id:text.trim()});
     return send(chatId,"কত দিনের Premium Access দেবেন? 1–3650 দিনের সংখ্যা লিখুন।");
   }
+
+  if (String(chatId) === String(ownerChatForAdmin) && ownerChatForAdmin && st.state === "admin_reset_license_quantity" && text) {
+    if (text === "/cancel") { await setState(chatId, ""); return send(chatId, "Reset License generate বাতিল হয়েছে।"); }
+    const quantity = Number(text.trim());
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) return send(chatId, "১ থেকে ১০০-এর মধ্যে সংখ্যা দিন।");
+    await setState(chatId, "admin_reset_license_days", { reset_license_quantity: quantity }, st);
+    return send(chatId, "প্রতিটি Reset License কত দিন valid থাকবে? (১–৩৬৫০ দিন)");
+  }
+  if (String(chatId) === String(ownerChatForAdmin) && ownerChatForAdmin && st.state === "admin_reset_license_days" && text) {
+    if (text === "/cancel") { await setState(chatId, ""); return send(chatId, "Reset License generate বাতিল হয়েছে।"); }
+    const days = Number(text.trim());
+    const quantity = Number(st.data?.reset_license_quantity ?? 0);
+    if (!Number.isInteger(days) || days < 1 || days > 3650) return send(chatId, "১ থেকে ৩৬৫০ দিনের মধ্যে সংখ্যা দিন।");
+    const db = await admin();
+    const rows = Array.from({ length: quantity }, () => ({ code: "PBR-" + crypto.randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase(), expires_at: new Date(Date.now() + days * 86400000).toISOString() }));
+    const { data, error } = await db.from("reset_device_licenses").insert(rows).select("code,expires_at");
+    await setState(chatId, "");
+    if (error) return send(chatId, "❌ Reset License generate করা যায়নি: " + esc(error.message));
+    return send(chatId, "✅ <b>" + (data?.length ?? 0) + "টি Reset License তৈরি হয়েছে</b>\nমেয়াদ: " + days + " দিন\n\n" + (data ?? []).map((row: any) => "<code>" + esc(row.code) + "</code>").join("\n"));
+  }
+
   if (st.state === "admin_reset_access_add_days" && text) {
     if(String(chatId)!==String(ownerChatForAdmin)||!ownerChatForAdmin){await setState(chatId,"");return send(chatId,"অনুমতি নেই।");}
     if(text==="/cancel"){await setState(chatId,"");return send(chatId,"বাতিল হয়েছে।");}
@@ -1604,18 +1642,55 @@ async function handleCallback(cq: any) {
   const user = resolvedUser ?? await ensureTelegramAccount(cq.from.id, chatId, cq.from.username, cq.from.first_name, true);
   const [kind, id] = String(cq.data ?? "").split(":");
   const ownerChatId = configuredOwnerChat;
+
+  if (kind === "adminresetlicense") {
+    if (!ownerChatId || String(chatId) !== String(ownerChatId)) return screen(chatId, cq.message?.message_id, "অনুমতি নেই।");
+    if (id === "menu") return screen(chatId, cq.message?.message_id, "🔑 <b>Reset License Admin</b>\n\nকী করতে চান?", { inline_keyboard: [
+      [premiumButton({ text: "➕ Generate License Keys", callback_data: "adminresetlicense:generate" }, "success")],
+      [premiumButton({ text: "📋 View / Revoke License Keys", callback_data: "adminresetlicense:list" }, "primary")],
+      [premiumButton({ text: "⬅️ Admin Panel", callback_data: "adminresetlicense:back" }, "primary")],
+    ] });
+    if (id === "generate") {
+      await setState(chatId, "admin_reset_license_quantity");
+      return screen(chatId, cq.message?.message_id, "কতটি Reset License generate করবেন? (১–১০০)");
+    }
+    if (id === "list") {
+      const db = await admin();
+      const { data, error } = await db.from("reset_device_licenses").select("id,code,expires_at,is_active,used_by").order("created_at", { ascending: false }).limit(12);
+      if (error) return screen(chatId, cq.message?.message_id, "❌ License list লোড করা যায়নি।");
+      if (!data?.length) return screen(chatId, cq.message?.message_id, "এখনো কোনো Reset License তৈরি করা হয়নি।");
+      const lines = data.map((row: any) => "<code>" + esc(row.code) + "</code> · " + (!row.is_active ? "Revoked" : row.used_by ? "Redeemed" : "Active") + " · " + new Date(row.expires_at).toLocaleDateString("en-GB"));
+      const buttons = data.filter((row: any) => row.is_active).slice(0, 8).map((row: any) => [premiumButton({ text: "Revoke " + String(row.code).slice(0, 14), callback_data: "adminresetlicenserevoke:" + row.id }, "danger")]);
+      buttons.push([premiumButton({ text: "⬅️ License Admin", callback_data: "adminresetlicense:menu" }, "primary")]);
+      return screen(chatId, cq.message?.message_id, "📋 <b>Recent Reset Licenses</b>\n\n" + lines.join("\n"), { inline_keyboard: buttons });
+    }
+    if (id === "back") return screen(chatId, cq.message?.message_id, "👑 <b>Panel Bazar Admin</b>", { inline_keyboard: [[premiumButton({ text: "🔑 Reset License Admin", callback_data: "adminresetlicense:menu" }, "primary")]] });
+  }
+  if (kind === "adminresetlicenserevoke") {
+    if (!ownerChatId || String(chatId) !== String(ownerChatId)) return screen(chatId, cq.message?.message_id, "অনুমতি নেই।");
+    const db = await admin();
+    const { error } = await db.from("reset_device_licenses").update({ is_active: false }).eq("id", id);
+    if (error) return screen(chatId, cq.message?.message_id, "❌ License revoke করা যায়নি।");
+    return screen(chatId, cq.message?.message_id, "✅ Reset License revoke করা হয়েছে।", { inline_keyboard: [[premiumButton({ text: "📋 View License Keys", callback_data: "adminresetlicense:list" }, "primary")]] });
+  }
+  if (kind === "resetlicense" && id === "redeem") {
+    if (!user?.id) return screen(chatId, cq.message?.message_id, "প্রথমে Telegram account link করুন।");
+    await setState(chatId, "reset_devices_license_key");
+    return screen(chatId, cq.message?.message_id, "🔑 <b>Redeem Reset License Key</b>\n\nআপনার Reset License Key পাঠান। বাতিল করতে /cancel লিখুন।");
+  }
+
   if (kind === "resetdevices") {
     if (id === "open") {
       try {
-        const allowed = await hasResetDevicesPremium(chatId, ownerChatId);
-        if (!allowed) return screen(chatId, cq.message?.message_id, "🔒 <b>Only for Reseller</b>\n\nReset Devices শুধু Premium Reseller ব্যবহার করতে পারবেন। Premium access পেতে Admin-এর কাছে request পাঠান।", {
-          inline_keyboard: [[premiumButton({ text: "👑 Request for Reset Premium Access", callback_data: "resetdevices:request" }, "success")], [premiumButton({ text: "⬅️ Main Menu", callback_data: "menu:home" }, "primary")]],
+        const access = await getTelegramResetAccess(chatId, ownerChatId);
+        if (access.access_type === "none") return screen(chatId, cq.message?.message_id, "🔒 <b>Reset Device Access Required</b>\n\nReset Device ব্যবহার করতে Active Reseller হতে হবে অথবা Reset License Key redeem করতে হবে।", {
+          inline_keyboard: [[premiumButton({ text: "🔑 Redeem Reset License Key", callback_data: "resetlicense:redeem" }, "success")], [premiumButton({ text: "👑 Activate Reseller", url: SITE_URL + "/dashboard/reseller" }, "primary")], [premiumButton({ text: "⬅️ Main Menu", callback_data: "menu:home" }, "primary")]],
         });
         const providers = await getResetDeviceProviders();
         if (!providers.length) return screen(chatId, cq.message?.message_id, "Supplier থেকে কোনো reset provider পাওয়া যায়নি। পরে আবার চেষ্টা করুন।");
         const rows = providers.map((provider) => [premiumButton({ text: "📱 " + provider.name.slice(0, 56), callback_data: "resetdevices:provider_" + provider.id }, "primary")]);
         rows.push([premiumButton({ text: "⬅️ Main Menu", callback_data: "menu:home" }, "primary")]);
-        return screen(chatId, cq.message?.message_id, "📱 <b>Reset Devices Premium</b>\n\nযে hack/provider-এর device reset করতে চান সেটি নির্বাচন করুন:", { inline_keyboard: rows });
+        return screen(chatId, cq.message?.message_id, "📱 <b>Reset Devices</b>\nAccess: <b>" + esc(access.access_type) + "</b> · Daily usage: <b>" + access.used + "/" + access.daily_limit + "</b>\n\nযে hack/provider-এর device reset করতে চান সেটি নির্বাচন করুন:", { inline_keyboard: rows });
       } catch (error) {
         console.error("Telegram reset providers/access failed", error);
         return screen(chatId, cq.message?.message_id, "❌ Reset Devices খোলা যায়নি: " + esc(error instanceof Error ? error.message : "Supplier error"));
@@ -1652,8 +1727,8 @@ async function handleCallback(cq: any) {
       }
     }
     if (id.startsWith("provider_")) {
-      const allowed = await hasResetDevicesPremium(chatId, ownerChatId);
-      if (!allowed) return screen(chatId, cq.message?.message_id, "🔒 Premium access নেই বা মেয়াদ শেষ।");
+      const access = await getTelegramResetAccess(chatId, ownerChatId);
+      if (access.access_type === "none") return screen(chatId, cq.message?.message_id, "🔒 Reset access নেই। License redeem করুন অথবা Reseller activate করুন।");
       const providerId = Number(id.slice("provider_".length));
       if (!Number.isInteger(providerId) || providerId < 1) return screen(chatId, cq.message?.message_id, "Invalid provider.");
       try {
@@ -1672,17 +1747,18 @@ async function handleCallback(cq: any) {
       return screen(chatId, cq.message?.message_id, "Reset Devices বাতিল হয়েছে।", { inline_keyboard: [[premiumButton({ text: "⬅️ Main Menu", callback_data: "menu:home" }, "primary")]] });
     }
     if (id === "check" || id === "reset") {
-      const allowed = await hasResetDevicesPremium(chatId, ownerChatId);
-      if (!allowed) { await setState(chatId, ""); return screen(chatId, cq.message?.message_id, "🔒 Premium access নেই বা মেয়াদ শেষ।"); }
+      const access = await getTelegramResetAccess(chatId, ownerChatId);
+      if (access.access_type === "none") { await setState(chatId, ""); return screen(chatId, cq.message?.message_id, "🔒 Reset access নেই। License redeem করুন অথবা Reseller activate করুন।"); }
       const current = await getState(chatId);
       if (current.state !== "reset_devices_confirm" && current.state !== "admin_reset_devices_confirm") return screen(chatId, cq.message?.message_id, "Session শেষ হয়েছে। Reset Devices আবার খুলুন।");
       const providerId = Number(current.data?.reset_provider_id);
       const key = String(current.data?.customer_key ?? "");
       if (!Number.isInteger(providerId) || providerId < 1 || !key) return screen(chatId, cq.message?.message_id, "Provider বা customer key পাওয়া যায়নি। আবার শুরু করুন।");
+      let reservedUsage: { success: boolean; access_type?: string; daily_limit?: number; used?: number; remaining?: number } | null = null;
       if (id === "reset" && String(chatId) !== String(ownerChatId ?? "")) {
         try {
-          const allowedToday = await reserveResetDeviceDailyUse(String(user?.id ?? cq.from.id));
-          if (!allowedToday) return screen(chatId, cq.message?.message_id, "⛔ আপনার আজকের Reset Devices limit শেষ। সব Product ও Key মিলিয়ে দিনে সর্বোচ্চ ২ বার Reset করা যাবে। বাংলাদেশ সময় রাত ১২টায় limit আবার শুরু হবে।");
+          reservedUsage = await reserveResetDeviceUseForUser(String(user?.id ?? ""));
+          if (!reservedUsage.success) return screen(chatId, cq.message?.message_id, reservedUsage.reason === "no_access" ? "🔒 Reset access নেই। License redeem করুন অথবা Reseller activate করুন।" : "⛔ আজকের Reset limit শেষ। " + (reservedUsage.daily_limit ?? access.daily_limit) + " বার/দিন limit বাংলাদেশ সময় রাত ১২টায় আবার শুরু হবে।");
         } catch (error) {
           console.error("Telegram reset daily limit check failed", error);
           return screen(chatId, cq.message?.message_id, "❌ Daily reset limit যাচাই করা যায়নি। নিরাপত্তার জন্য Reset বন্ধ রাখা হয়েছে।");
@@ -1697,8 +1773,11 @@ async function handleCallback(cq: any) {
           inline_keyboard: [[premiumButton({ text: "♻️ Reset Devices", callback_data: "resetdevices:reset" }, "success")], [premiumButton({ text: "❌ Cancel", callback_data: "resetdevices:cancel" }, "danger")]],
         } : { inline_keyboard: [[premiumButton({ text: "⬅️ Main Menu", callback_data: "menu:home" }, "primary")]] });
       } catch (error) {
+        if (id === "reset" && reservedUsage?.success && user?.id) {
+          try { await refundResetDeviceUseForUser(String(user.id)); } catch (refundError) { console.error("Telegram reset quota refund failed", refundError); }
+        }
         console.error("Telegram reset devices supplier request failed", error);
-        return screen(chatId, cq.message?.message_id, "❌ Supplier request failed: " + esc(error instanceof Error ? error.message : "Unknown error"));
+        return screen(chatId, cq.message?.message_id, "❌ Supplier request failed: " + esc(error instanceof Error ? error.message : "Unknown error") + (id === "reset" ? "\nDaily quota ফেরত দেওয়া হয়েছে।" : ""));
       }
     }
   }
